@@ -1,0 +1,19 @@
+{
+  "name": "grilla",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Grilla v0.1 - Gorilla Tag-inspired WebXR fan game prototype",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.0"
+  }
+}

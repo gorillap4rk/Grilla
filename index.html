@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GRILLA</title>
+    <meta name="description" content="Grilla - a Gorilla Tag-inspired VR fan game prototype (WebXR)." />
+    <link rel="icon" href="./assets/Texture2D/GrillaIcon.png" />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <main id="launcher">
+      <header>
+        <img id="icon" src="./assets/Texture2D/GrillaIcon.png" width="180" height="180" alt="Grilla icon" />
+        <h1>GRILLA</h1>
+        <p class="version">v0.1 prototype</p>
+      </header>
+
+      <section class="bottom">
+        <p id="status" role="status" aria-live="polite">Loading...</p>
+        <p id="note" hidden>
+          Grilla is VR-only. Open this page in Meta Quest Browser, or in a desktop browser with a
+          WebXR-capable VR headset and OpenXR runtime. The site must be served over HTTPS.
+        </p>
+        <button id="play" type="button" disabled>PLAY</button>
+        <p class="fine">Fan-made, not affiliated with any other game.</p>
+      </section>
+    </main>
+
+    <div id="canvas-holder"></div>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
