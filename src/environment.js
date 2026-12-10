@@ -4,7 +4,7 @@
 
 import * as THREE from 'three';
 import { CollisionWorld } from './collision.js';
-import { HUB } from './config.js';
+import { HUB, HAT_ROOM } from './config.js';
 
 export const METAL_PLATE = 'Texture2D/TypeMat/metal_plate_512.png';
 
@@ -72,7 +72,12 @@ export class Hub {
     const cm = { color: COLORS.concrete };
     this.solid('ceiling', 0, h + t / 2, 0, HUB.width + 2 * t, t, HUB.depth + 2 * t, 'concrete', { color: COLORS.concreteDark });
     this.solid('wallN', 0, h / 2, -hd - t / 2, HUB.width + 2 * t, h, t, 'concrete', cm);
-    this.solid('wallS', 0, h / 2, hd + t / 2, HUB.width + 2 * t, h, t, 'concrete', cm);
+    // South wall has a doorway (to the Hat Room): two wall pieces and a lintel.
+    const dw = HAT_ROOM.doorWidth; const dh = HAT_ROOM.doorHeight;
+    const sideW = (HUB.width + 2 * t - dw) / 2;
+    this.solid('wallS_L', -(dw / 2 + sideW / 2), h / 2, hd + t / 2, sideW, h, t, 'concrete', cm);
+    this.solid('wallS_R', dw / 2 + sideW / 2, h / 2, hd + t / 2, sideW, h, t, 'concrete', cm);
+    this.solid('wallS_lintel', 0, dh + (h - dh) / 2, hd + t / 2, dw, h - dh, t, 'concrete', cm);
     this.solid('wallW', -hw - t / 2, h / 2, 0, t, h, HUB.depth, 'concrete', cm);
     this.solid('wallE', hw + t / 2, h / 2, 0, t, h, HUB.depth, 'concrete', cm);
 

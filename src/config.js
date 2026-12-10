@@ -1,6 +1,6 @@
-// All tunable values for Grilla v0.1. Units: metres, seconds, radians unless noted.
+// All tunable values for Grilla v0.2. Units: metres, seconds, radians unless noted.
 
-export const VERSION = 'v0.1';
+export const VERSION = 'v0.2';
 
 export const SETTINGS_STORAGE_KEY = 'grilla.settings.v1';
 
@@ -135,10 +135,82 @@ export const CHARACTER = Object.freeze({
     rightHandCentre: { x: 471, y: 152 },
   },
   maxArmStretch: 2.2, // arm segments may lengthen up to this factor to reach the hand
-  // Position of the neck pivot relative to the head (tracked) position, in the head frame.
-  neckBelowHead: 0.1,
+  // Distance from the tracked head (the eyes) down to the neck pivot. The eyes in the head
+  // art are ~0.2 m above the neck pivot, so this keeps the drawn eyes at the player's eye level.
+  neckBelowHead: 0.2,
   // If the arms look swapped when viewed from the front, flip this.
   swapSides: false,
-  // Torso hangs below the neck and yaws with the head, ignoring pitch/roll.
-  torsoYawLag: 0.0,
+
+  // --- Torso / floor contact (v0.2) ---
+  // The torso plane is stretched vertically so the VISIBLE bottom of its art sits on the floor
+  // when the physics body is resting. The visible bottom is measured from the PNG's alpha at
+  // load time; this is only the fallback (torsoFront/torsoBack: opaque rows 146..251, so the
+  // bottom edge is at pixel row 252).
+  torsoVisibleBottomPx: 252,
+  // How far (metres) the bottom of the torso art sinks INTO the floor. A tiny clip beats a gap.
+  torsoFloorOffset: 0.02,
+  torsoMaxStretch: 2.4,
+
+  // --- Hand orientation (v0.2) ---
+  // Extra tuning rotation (degrees, applied in the hand sprite's own axes after the base
+  // sprite->grip mapping from rigmath.handSpriteBasis). Leave at 0 unless a controller's grip
+  // pose is rotated differently from the WebXR convention.
+  leftHandRotationOffsetDeg: { x: 0, y: 0, z: 0 },
+  rightHandRotationOffsetDeg: { x: 0, y: 0, z: 0 },
+  handOrientationSmoothing: 0, // 0 = raw controller rotation (lowest latency)
+
+  // --- Eyes (v0.2). All values in ORIGINAL canvas pixels. ---
+  // Measured from the artwork: each pupil may move inside its eye white by roughly
+  // left dx -6..+2, dy -2..+1 and right dx -2..+6, dy -2..+1 relative to where the PNG draws it.
+  // The pupil is moved on an ellipse (centre + radii) so corners never leave the eye.
+  pupils: {
+    left: { centre: { x: -3, y: -1 }, rx: 3, ry: 1 },
+    right: { centre: { x: 3, y: -1 }, rx: 3, ry: 1 },
+  },
+  gazeMaxYawDeg: 35, // head yaw relative to the torso that maps to full sideways pupil travel
+  gazeMaxPitchDeg: 30,
+  gazeSmoothing: 10, // 1/seconds, higher = snappier pupils
+  idleGazeAmount: 0.18, // small smooth wander so the eyes are never frozen (0 disables)
+  torsoYawFollow: 2.5, // 1/seconds: how quickly the torso turns to follow the head
+});
+
+export const MIC = Object.freeze({
+  fftSize: 1024,
+  attackSeconds: 0.04, // smoothing when the level rises
+  releaseSeconds: 0.14, // smoothing when the level falls
+  // Adaptive noise floor: follows the quiet level down quickly and up slowly.
+  noiseFloorStart: 0.008,
+  noiseFloorMin: 0.002,
+  noiseFloorMax: 0.06,
+  noiseFloorDownPerSec: 1.5,
+  noiseFloorUpPerSec: 0.25,
+  // Thresholds are ABOVE the noise floor (RMS, 0..1 full scale).
+  speechOn: 0.012, // mouth starts opening
+  speechOff: 0.007, // mouth closes again (hysteresis)
+  // Level (above floor) at which each talk mouth is used, smallest to largest opening.
+  talkSteps: [0.012, 0.045, 0.09, 0.15],
+  // Smallest to largest opening, judged from the artwork: Open2 = lips just parted, Open4 = wide
+  // smile-open, Open1 = open with tongue, Open3 = tall open mouth. MouthClosed2/3/4 are not used.
+  talkSequence: ['open2', 'open4', 'open1', 'open3'],
+  talkHysteresis: 0.008,
+  shoutOn: 0.28, // MouthOpenShout + eyes closed
+  shoutOff: 0.2,
+  shoutMinHold: 0.3, // seconds the shout face stays once triggered
+  minDwell: 0.07, // seconds a talk mouth is held before it may change (anti-flicker)
+});
+
+export const MIRROR = Object.freeze({
+  enterDistance: 3.5, // reflection turns ON inside this distance (m)
+  exitDistance: 4.5, // ...and OFF beyond this one (hysteresis)
+  textureSize: 512,
+  multisample: 0,
+});
+
+export const AVATAR_STORAGE_KEY = 'grilla.avatar.v1';
+
+export const HAT_ROOM = Object.freeze({
+  width: 8, // x
+  depth: 6, // z (south of the hub)
+  doorWidth: 2.0,
+  doorHeight: 2.6,
 });

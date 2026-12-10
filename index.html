@@ -13,7 +13,7 @@
       <header>
         <img id="icon" src="./assets/Texture2D/GrillaIcon.png" width="180" height="180" alt="Grilla icon" />
         <h1>GRILLA</h1>
-        <p class="version">v0.1 prototype</p>
+        <p class="version">v0.2 prototype</p>
       </header>
 
       <section class="bottom">
@@ -22,6 +22,12 @@
           Grilla is VR-only. Open this page in Meta Quest Browser, or in a desktop browser with a
           WebXR-capable VR headset and OpenXR runtime. The site must be served over HTTPS.
         </p>
+        <div id="micbox">
+          <button id="mic" type="button">ENABLE MICROPHONE</button>
+          <span id="micdot" hidden title="Microphone is on">&#9679; MIC ON</span>
+          <p id="micstatus" role="status" aria-live="polite">Optional: lets your voice move the monkey's mouth.</p>
+          <p class="fine">Your voice is only measured for loudness on this device. It is never recorded, saved, uploaded or played back.</p>
+        </div>
         <button id="play" type="button" disabled>PLAY</button>
         <p class="fine">Fan-made, not affiliated with any other game.</p>
       </section>

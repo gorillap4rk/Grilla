@@ -1,4 +1,4 @@
-// Grilla v0.1 - application entry. Orchestrates launcher -> WebXR session -> loading
+// Grilla v0.2 - application entry. Orchestrates launcher -> WebXR session -> loading
 // screen -> spawn hub, and runs the per-frame update.
 
 import * as THREE from 'three';
@@ -15,9 +15,20 @@ import { SettingsPanel } from './panel.js';
 import { LoadingScreen } from './loading.js';
 import { XRSessionManager, checkVRSupport, requestImmersiveSession } from './xr.js';
 import { clamp } from './mathutil.js';
+import { MicMeter } from './mic.js';
+import { MouthController, GazeController } from './face.js';
+import { AvatarStyle } from './avatarstyle.js';
+import { hueUniform } from './hue.js';
+import { HatRoom } from './hatroom.js';
+import { MicSwitch } from './micswitch.js';
+import { HAT_IDS, hatTexturePaths } from './hats.js';
+import { labelTexture } from './panel.js';
 
 const $ = (id) => document.getElementById(id);
-const els = { play: $('play'), status: $('status'), launcher: $('launcher'), icon: $('icon'), note: $('note') };
+const els = {
+  play: $('play'), status: $('status'), launcher: $('launcher'), icon: $('icon'), note: $('note'),
+  mic: $('mic'), micStatus: $('micstatus'), micDot: $('micdot'),
+};
 
 function setStatus(msg, kind = '') {
   els.status.textContent = msg;
@@ -56,6 +67,23 @@ const settings = new Settings();
 const turner = new TurnController(settings);
 const audio = new AudioSystem();
 const xrm = new XRSessionManager(renderer);
+const mic = new MicMeter(audio);
+const mouthCtl = new MouthController();
+const gazeCtl = new GazeController();
+const avatar = new AvatarStyle(HAT_IDS); // saved hat + hue, loaded before anything is built
+hueUniform.value = avatar.hue;
+let hatRoom = null;
+let micSwitch = null;
+
+// Head-locked "MIC" badge, only ever visible inside VR (it is a child of the camera).
+const micBadge = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.09, 0.034),
+  new THREE.MeshBasicMaterial({ map: labelTexture('\u25cf MIC ON', 192, 72, { bg: '#7a0d0d', fg: '#ffffff', size: 34 }), toneMapped: false, depthTest: false }),
+);
+micBadge.position.set(0.15, -0.14, -0.5);
+micBadge.renderOrder = 999;
+micBadge.visible = false;
+camera.add(micBadge);
 
 let hub = null;
 let loco = null;
@@ -83,6 +111,26 @@ async function initLauncher() {
 }
 
 els.play.addEventListener('click', onPlay);
+
+// ---- microphone (optional; only ever started by clicking this button) --------------------------
+
+mic.onChange = (active, message) => {
+  els.mic.textContent = active ? 'DISABLE MICROPHONE' : 'ENABLE MICROPHONE';
+  els.micDot.hidden = !active;
+  els.micStatus.textContent = message || (active ? 'Microphone is ON. Your voice moves the monkey\'s mouth.' : 'Microphone is off.');
+  els.micStatus.className = active ? 'ok' : '';
+  micBadge.visible = active;
+  if (micSwitch) micSwitch.sync(active);
+  if (!active) mouthCtl.reset();
+};
+els.mic.addEventListener('click', async () => {
+  if (mic.active) { mic.disable(); return; }
+  els.mic.disabled = true;
+  els.micStatus.textContent = 'Waiting for microphone permission...';
+  const r = await mic.enable(); // the browser shows its own permission prompt
+  els.mic.disabled = false;
+  if (!r.ok) { els.micStatus.textContent = r.message; els.micStatus.className = 'warn'; }
+});
 
 async function onPlay() {
   if (state !== 'launcher' || els.play.disabled) return;
@@ -130,6 +178,10 @@ function failEntry(e) {
 
 function onSessionEnd() {
   renderer.setAnimationLoop(null);
+  if (mic.active) {
+    mic.disable(); // release the microphone when leaving VR; the player must re-enable it
+    els.micStatus.textContent = 'Microphone turned off because you left VR. Press Enable to use it again.';
+  }
   if (loading && !loading.done) loading.dispose();
   loading = null;
   state = 'launcher';
@@ -166,6 +218,7 @@ function startLoading() {
   // Real work, each counted when it actually completes.
   assets.texture(CHARACTER_TEXTURES.torsoFront);
   for (const path of Object.values(CHARACTER_TEXTURES)) if (path !== CHARACTER_TEXTURES.torsoFront) assets.texture(path);
+  for (const path of hatTexturePaths()) assets.texture(path);
   assets.texture(METAL_PLATE, { pixelArt: false, repeat: true });
   if (audio.ctx) {
     // Startup chime first, played as soon as it is decoded (once, never looped).
@@ -180,10 +233,27 @@ function startLoading() {
   tracker.add('Building character', () => {
     character = new MonkeyCharacter(assets);
     scene.add(character.group);
+    character.setHat(avatar.hat); // saved look is applied before gameplay starts
   }, { after: true });
   tracker.add('Building settings panel', () => {
     panel = new SettingsPanel(hub.panelPosition, settings, audio);
     hub.group.add(panel.group);
+  }, { after: true });
+  tracker.add('Building hat room', () => {
+    hatRoom = new HatRoom(hub, assets, {
+      audio,
+      onHat: (id) => avatar.setHat(id),
+      onHue: (deg) => avatar.setHue(deg),
+    });
+    hatRoom.syncStyle(avatar);
+    avatar.onChange((a) => {
+      hueUniform.value = a.hue;
+      if (character) character.setHat(a.hat);
+      hatRoom.syncStyle(a);
+    });
+    micSwitch = new MicSwitch(new THREE.Vector3(1.65, 0.78, -hub.bounds.hd + 0.4), audio, () => mic.disable());
+    micSwitch.sync(mic.active);
+    hub.group.add(micSwitch.group);
   }, { after: true });
   tracker.add('Preparing physics', () => {
     loco = new ArmLocomotion(hub.world, { gravity: WORLD.gravity });
@@ -196,7 +266,7 @@ function startLoading() {
     }
     if (loading) loading.setProgress(1, 'Ready');
     if (state === 'loading') state = 'ready';
-    window.grilla = { settings, loco, hub, character, panel, missing: tracker.missing };
+    window.grilla = { settings, loco, hub, character, panel, hatRoom, avatar, mic, missing: tracker.missing };
   }).catch((e) => {
     console.error('[Grilla] loading failed', e);
     setStatus(`Loading failed: ${e && e.message ? e.message : e}`, 'warn');
@@ -264,14 +334,26 @@ function tick(dt, poses) {
   const handsWorld = loco.hands.map((h) => (h.tracked ? h.world : null));
   panel.update(dt, handsWorld);
 
-  for (const im of impacts) {
-    audio.handleImpact(im);
-    character.reactToImpact(im.speed);
-  }
+  for (const im of impacts) audio.handleImpact(im);
+
+  hatRoom.update(dt, handsWorld, loco.lastHeadWorld);
+  micSwitch.update(dt, handsWorld);
 
   const yawLocal = poses.headQuat ? localHeadYaw(poses.headQuat) : null;
   if (yawLocal !== null) lastBodyYaw = loco.yaw + yawLocal;
-  character.update(loco.lastHeadWorld, lastBodyYaw, handsWorld, dt);
+
+  // Face: mouth from the mic level (null when the mic is off -> closed mouth); pupils from head pose.
+  const face = mouthCtl.update(dt, mic.readLevel());
+  let pitch = 0;
+  if (poses.headQuat) {
+    _q.set(poses.headQuat.x, poses.headQuat.y, poses.headQuat.z, poses.headQuat.w);
+    _f.set(0, 0, -1).applyQuaternion(_q);
+    pitch = Math.asin(clamp(_f.y, -1, 1));
+  }
+  character.setGaze(gazeCtl.update(dt, character.yawRel || 0, pitch));
+  character.update(loco.lastHeadWorld, lastBodyYaw, handsWorld, dt, {
+    handQuats: poses.handQuats, rigYaw: loco.yaw, face,
+  });
 }
 
 // ---- go ---------------------------------------------------------------------

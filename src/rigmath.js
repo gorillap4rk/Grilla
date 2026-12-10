@@ -5,7 +5,7 @@
 //   x = (px - pivot.x) * s      (along the part's local +x axis)
 //   y = (pivot.y - py) * s      (canvas y points down, world y points up)
 
-import { v3, add, sub, scale, dot, len, normalize } from './mathutil.js';
+import { v3, add, sub, scale, dot, len, normalize, quatFromAxisAngle, quatMul, quatFromBasis, quatFromEulerDeg, quatRotate } from './mathutil.js';
 
 /** Offset of a full-canvas plane's centre from a pivot, in the part's local x/y axes. */
 export function planeOffsetFromPivot(pivotPx, canvasW, canvasH, metersPerPixel) {
@@ -80,4 +80,65 @@ export function solveArm(S, T, L1, L2, handLen, pole, maxStretch = 2) {
   // The hand centre may fall short of T only if the arm is stretched to its limit.
   const hand = add(wrist, scale(normalize(sub(T, wrist)), Math.min(handLen, len(sub(T, wrist)) || handLen)));
   return { elbow, wrist, hand, stretch: k };
+}
+
+/**
+ * How a hand PNG's own axes map onto WebXR grip-space axes, per side.
+ *
+ * Measured from the supplied artwork (LeftHand.png / RightHand.png, 562x360 canvas):
+ *  - The wrist block is on the torso side; the fingers fan away from it. LeftHand's fingers point
+ *    towards image-LEFT (-x), RightHand's towards image-RIGHT (+x).
+ *  - In both images the thumb is the short angled finger at the TOP (+y in the image).
+ *
+ * WebXR grip space (both hands, same convention): -Z is forward along the fingers of a flat
+ * hand, +Y is out of the back of the hand (palm down), +X is to the user's right.
+ *
+ * Palm-down, seen from above/behind (the player's own view of their hands) the left thumb must
+ * be on the right (inward) and the right thumb on the left (inward). That gives:
+ *   left : image +x -> +Z_grip (fingers -x -> -Z), image +y (thumb) -> +X_grip (inward), image normal -> +Y_grip
+ *   right: image +x -> -Z_grip (fingers +x -> -Z), image +y (thumb) -> -X_grip (inward), image normal -> +Y_grip
+ * so the sprite lies in the hand's own palm plane and rolls/pitches/yaws with the controller.
+ * It is a double-sided plane: palm-up, the same art is seen from the other side (mirrored), which
+ * is exactly how the opposite face of a hand looks.
+ */
+export function handSpriteBasis(side) {
+  if (side === 'left') {
+    return { x: { x: 0, y: 0, z: 1 }, y: { x: 1, y: 0, z: 0 }, z: { x: 0, y: 1, z: 0 } };
+  }
+  return { x: { x: 0, y: 0, z: -1 }, y: { x: -1, y: 0, z: 0 }, z: { x: 0, y: 1, z: 0 } };
+}
+
+/**
+ * Vertical stretch for the torso plane so the VISIBLE bottom of its art reaches the floor.
+ *   restHeadHeight: head height above the floor when the physics body rests (bodyDrop + bodyRadius)
+ *   neckBelowHead:  head->neck pivot distance
+ *   visibleBottomPx / neckPx: canvas pixel rows (bottom measured from the PNG's alpha)
+ *   floorOffset: how far the art may sink into the floor (metres)
+ */
+export function torsoStretch({
+  restHeadHeight, neckBelowHead, visibleBottomPx, neckPx, metersPerPixel, floorOffset, maxStretch,
+}) {
+  const natural = (visibleBottomPx - neckPx) * metersPerPixel;
+  if (natural <= 0) return 1;
+  const needed = restHeadHeight - neckBelowHead + floorOffset;
+  return Math.min(maxStretch, Math.max(1, needed / natural));
+}
+
+/**
+ * World pose of a hand sprite from the controller GRIP orientation (never the target ray).
+ *   side: 'left' | 'right'
+ *   gripQuat: grip-space orientation in tracking space
+ *   rigYaw: rotation of the tracking space about world-up (the locomotion yaw)
+ *   offsetDeg: extra tuning rotation {x,y,z} in the sprite's own axes
+ *   target: world position the hand centre must reach (the physics-adjusted hand)
+ *   centreLocal: wrist->hand-centre vector inside the sprite plane ({x right, y up}, metres)
+ * Returns the sprite's world quaternion and the wrist position that puts the hand centre on target.
+ */
+export function handSpritePose(side, gripQuat, rigYaw, offsetDeg, target, centreLocal) {
+  const b = handSpriteBasis(side);
+  const base = quatFromBasis(b.x, b.y, b.z);
+  const yaw = quatFromAxisAngle({ x: 0, y: 1, z: 0 }, rigYaw);
+  const quat = quatMul(quatMul(quatMul(yaw, gripQuat), base), quatFromEulerDeg(offsetDeg || {}));
+  const c = quatRotate(quat, { x: centreLocal.x, y: centreLocal.y, z: 0 });
+  return { quat, wrist: { x: target.x - c.x, y: target.y - c.y, z: target.z - c.z } };
 }

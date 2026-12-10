@@ -15,7 +15,7 @@ const BTN_W = 0.54;
 const BTN_H = 0.3;
 const BTN_D = 0.06;
 
-function labelTexture(text, w, h, opts = {}) {
+export function labelTexture(text, w, h, opts = {}) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   const g = c.getContext('2d');

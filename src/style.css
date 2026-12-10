@@ -118,3 +118,18 @@ h1 {
 .fine { margin: 0; font-size: 14px; color: var(--stone-light); }
 
 #canvas-holder canvas { display: none; } /* the immersive session renders inside the headset */
+
+/* Microphone opt-in (v0.2) */
+#micbox { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-bottom: 14px; max-width: 520px; }
+#mic {
+  font: inherit; font-size: 16px; padding: 8px 18px; color: #fff; cursor: pointer;
+  background: var(--stone-dark); border: 3px solid var(--stone-light); border-right-color: #333; border-bottom-color: #333;
+}
+#mic:hover:not(:disabled) { background: #5d5d5d; }
+#mic:disabled { opacity: .6; cursor: default; }
+#micdot { color: #ff5a5a; font-size: 15px; animation: micpulse 1.2s infinite; }
+@keyframes micpulse { 50% { opacity: .45; } }
+#micstatus { margin: 0; font-size: 14px; }
+#micstatus.warn { color: #ffb4a8; }
+#micstatus.ok { color: var(--green-light); }
+#micbox .fine { margin: 0; font-size: 12px; opacity: .8; }

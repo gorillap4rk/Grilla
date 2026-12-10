@@ -126,3 +126,24 @@ export class Assets {
   tex(path) { return this.textures.get(path) || placeholderTexture(path); }
   buf(path) { return this.buffers.get(path) || null; }
 }
+
+/**
+ * Lowest pixel row (exclusive edge) that is visibly opaque in a texture's image, measured from
+ * its real alpha channel (rows with alpha >= 128, the same cut-off as the material's alphaTest).
+ * Falls back to `fallback` if the pixels cannot be read.
+ */
+export function visibleBottomPx(tex, fallback) {
+  try {
+    const img = tex && tex.image;
+    if (!img || !img.width || typeof document === 'undefined') return fallback;
+    const c = document.createElement('canvas');
+    c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    for (let y = c.height - 1; y >= 0; y--) {
+      for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3] >= 128) return y + 1;
+    }
+  } catch { /* tainted or unsupported canvas */ }
+  return fallback;
+}

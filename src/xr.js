@@ -73,7 +73,7 @@ export class XRSessionManager {
    * transform). Returns null entries for missing/untracked parts.
    */
   samplePoses(frame) {
-    const out = { head: null, hands: [null, null] };
+    const out = { head: null, hands: [null, null], handQuats: [null, null] };
     const space = this.renderer.xr.getReferenceSpace();
     if (!frame || !space) return out;
 
@@ -91,6 +91,9 @@ export class XRSessionManager {
       if (pose) {
         const p = pose.transform.position;
         out.hands[idx] = { x: p.x, y: p.y, z: p.z };
+        // Orientation of the controller GRIP (the hand/wrist), not the target ray.
+        const o = pose.transform.orientation;
+        out.handQuats[idx] = { x: o.x, y: o.y, z: o.z, w: o.w };
       }
     }
     return out;
