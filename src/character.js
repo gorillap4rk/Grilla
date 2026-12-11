@@ -16,7 +16,7 @@ import { planeOffsetFromPivot, pixelDistance, segmentBasis, solveArm, torsoStret
 import { v3, add, sub, scale, rotateYaw } from './mathutil.js';
 import { visibleBottomPx } from './assets.js';
 import { patchHue, hueUniform } from './hue.js';
-import { LOCOMOTION } from './config.js';
+import { REST_HEAD_HEIGHT } from './config.js';
 import { HATS, hatById } from './hats.js';
 
 const RIG = 'Texture2D/MonkeyRig/';
@@ -132,7 +132,7 @@ export class MonkeyCharacter {
     );
     this.torsoBottomPx = bottom;
     this.torsoStretchFactor = torsoStretch({
-      restHeadHeight: LOCOMOTION.bodyDrop + LOCOMOTION.bodyRadius,
+      restHeadHeight: REST_HEAD_HEIGHT,
       neckBelowHead: CHARACTER.neckBelowHead,
       visibleBottomPx: bottom,
       neckPx: P.neck.y,

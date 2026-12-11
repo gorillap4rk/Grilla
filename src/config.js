@@ -1,6 +1,6 @@
-// All tunable values for Grilla v0.2. Units: metres, seconds, radians unless noted.
+// All tunable values for Grilla v0.3. Units: metres, seconds, radians unless noted.
 
-export const VERSION = 'v0.2';
+export const VERSION = 'v0.3';
 
 export const SETTINGS_STORAGE_KEY = 'grilla.settings.v1';
 
@@ -33,6 +33,15 @@ export const WORLD = Object.freeze({
   spawnYaw: 0,
 });
 
+// VIEWPOINT / PLAYER HEIGHT CALIBRATION (the one number to tune).
+// Height of the tracked head (the eyes) above the virtual floor when the body rests on it. The
+// physics body hangs below the head and the avatar torso is sized to reach the floor from this
+// height, so changing this one value moves the viewpoint, the body collision and the torso fit
+// together. Lower = a shorter monkey with the floor closer to your hands; higher = the opposite.
+// (Hands are always the real controller positions; only the shared tracking origin is placed
+// differently, so camera and both controllers stay 1:1 with each other.)
+export const REST_HEAD_HEIGHT = 0.75;
+
 export const LOCOMOTION = Object.freeze({
   // --- Virtual body (independent of the real room floor) ---
   // The body hangs below the head. The head sphere sits at head position and a
@@ -40,7 +49,7 @@ export const LOCOMOTION = Object.freeze({
   // bodyDrop + bodyRadius above the virtual floor when standing on it.
   headRadius: 0.16,
   bodyRadius: 0.2,
-  bodyDrop: 0.75, // head centre -> body sphere centre (head rests ~0.95 m above the floor)
+  bodyDrop: REST_HEAD_HEIGHT - 0.2, // head centre -> body sphere centre = REST_HEAD_HEIGHT - bodyRadius
 
   // --- Hands ---
   handRadius: 0.07,
@@ -200,9 +209,9 @@ export const MIC = Object.freeze({
 });
 
 export const MIRROR = Object.freeze({
-  enterDistance: 3.5, // reflection turns ON inside this distance (m)
-  exitDistance: 4.5, // ...and OFF beyond this one (hysteresis)
-  textureSize: 512,
+  // The mirror is switched ON/OFF by a physical button beside it (no distance switching).
+  defaultOn: true, // used only when nothing is saved yet
+  textureSize: 512, // reflection render target (per eye pass reuses it)
   multisample: 0,
 });
 

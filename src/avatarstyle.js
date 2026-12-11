@@ -2,7 +2,7 @@
 // Same-browser, same-origin only (localStorage). Missing/invalid data falls back to no hat + red.
 // This uses its own key, so the v0.1 turning settings are never touched.
 
-import { AVATAR_STORAGE_KEY } from './config.js';
+import { AVATAR_STORAGE_KEY, MIRROR } from './config.js';
 
 function safeStorage() {
   try {
@@ -21,6 +21,7 @@ export class AvatarStyle {
     this.storage = storage;
     this.hat = null; // hat id or null
     this.hue = 0; // degrees
+    this.mirror = MIRROR.defaultOn; // Hat Room mirror ON/OFF (default ON on a fresh install)
     this.listeners = new Set();
     this._load();
   }
@@ -34,6 +35,7 @@ export class AvatarStyle {
       const saved = JSON.parse(raw);
       if (saved && typeof saved.hat === 'string' && this.validHatIds.has(saved.hat)) this.hat = saved.hat;
       if (saved && Number.isFinite(saved.hue)) this.hue = AvatarStyle.normaliseHue(saved.hue);
+      if (saved && typeof saved.mirror === 'boolean') this.mirror = saved.mirror;
     } catch { /* corrupt: keep defaults */ }
   }
 
@@ -44,7 +46,7 @@ export class AvatarStyle {
 
   _save() {
     if (!this.storage) return;
-    try { this.storage.setItem(AVATAR_STORAGE_KEY, JSON.stringify({ hat: this.hat, hue: this.hue })); } catch { /* quota */ }
+    try { this.storage.setItem(AVATAR_STORAGE_KEY, JSON.stringify({ hat: this.hat, hue: this.hue, mirror: this.mirror })); } catch { /* quota */ }
   }
 
   _emit() { for (const fn of this.listeners) fn(this); }
@@ -63,6 +65,15 @@ export class AvatarStyle {
     const next = AvatarStyle.normaliseHue(deg);
     if (next === this.hue) return false;
     this.hue = next;
+    this._save();
+    this._emit();
+    return true;
+  }
+
+  setMirror(on) {
+    const next = !!on;
+    if (next === this.mirror) return false;
+    this.mirror = next;
     this._save();
     this._emit();
     return true;

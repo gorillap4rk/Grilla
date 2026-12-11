@@ -111,3 +111,31 @@ test('handSpritePose: wrist is placed so the hand centre lands exactly on the ta
     assert.ok(Math.hypot(wrist.x + c.x - 1, wrist.y + c.y - 2, wrist.z + c.z - 3) < 1e-9);
   }
 });
+
+// ---- v0.3: viewpoint height and floor reach ----
+import { REST_HEAD_HEIGHT } from '../src/config.js';
+test('v0.3: one calibration value drives body height; physics body rests with the head at REST_HEAD_HEIGHT', () => {
+  assert.ok(Math.abs(LOCOMOTION.bodyDrop + LOCOMOTION.bodyRadius - REST_HEAD_HEIGHT) < 1e-9);
+});
+test('v0.3: a hand ~0.6 m below the head (comfortable, no crouch) reaches the virtual floor', () => {
+  const needed = (REST_HEAD_HEIGHT - LOCOMOTION.handDrop) / LOCOMOTION.reachScale; // real hand-below-head distance
+  assert.ok(needed <= 0.62, `needs ${needed.toFixed(2)} m below the head`);
+  assert.ok(REST_HEAD_HEIGHT - LOCOMOTION.handDrop <= LOCOMOTION.maxReach, 'reach clamp must not stop hands short of the floor');
+});
+test('v0.3: avatar is not stretched, and its shoulders are within natural arm length of the floor', () => {
+  const S = CHARACTER.metersPerPixel;
+  const stretch = torsoStretch({
+    restHeadHeight: REST_HEAD_HEIGHT, neckBelowHead: CHARACTER.neckBelowHead, visibleBottomPx: CHARACTER.torsoVisibleBottomPx,
+    neckPx: CHARACTER.pivots.neck.y, metersPerPixel: S, floorOffset: CHARACTER.torsoFloorOffset, maxStretch: CHARACTER.torsoMaxStretch,
+  });
+  assert.ok(stretch >= 1 && stretch <= 1.4, `torso stretch ${stretch.toFixed(2)}`);
+  const P = CHARACTER.pivots;
+  const shoulderY = REST_HEAD_HEIGHT - CHARACTER.neckBelowHead - (P.leftShoulder.y - P.neck.y) * S * stretch;
+  const arm = (Math.hypot(P.leftShoulder.x - P.leftElbow.x, P.leftShoulder.y - P.leftElbow.y)
+    + Math.hypot(P.leftElbow.x - P.leftWrist.x, P.leftElbow.y - P.leftWrist.y)
+    + Math.hypot(P.leftWrist.x - P.leftHandCentre.x, P.leftWrist.y - P.leftHandCentre.y)) * S;
+  assert.ok(arm >= shoulderY, `arm ${arm.toFixed(2)} m vs shoulder height ${shoulderY.toFixed(2)} m (no stretching needed to touch the floor)`);
+  // torso bottom lands on the floor (sinks by the configured offset)
+  const bottom = REST_HEAD_HEIGHT - CHARACTER.neckBelowHead - (CHARACTER.torsoVisibleBottomPx - P.neck.y) * S * stretch;
+  assert.ok(Math.abs(bottom + CHARACTER.torsoFloorOffset) < 1e-6 || stretch === 1, `torso bottom at ${bottom}`);
+});

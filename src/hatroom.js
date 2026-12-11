@@ -4,12 +4,12 @@
 // interaction-only (never added to it), so touching them cannot affect locomotion.
 
 import * as THREE from 'three';
-import { Reflector } from 'three/addons/objects/Reflector.js';
+import { LiveMirror } from './mirror.js';
 import { HUB, HAT_ROOM, MIRROR, PANEL } from './config.js';
 import { HATS } from './hats.js';
 import { TouchButtons } from './touch.js';
 import { labelTexture } from './panel.js';
-import { SliderTouch, MirrorGate } from './hatroomlogic.js';
+import { SliderTouch } from './hatroomlogic.js';
 import { hueShiftRed } from './hue.js';
 import { METAL_PLATE } from './environment.js';
 
@@ -32,7 +32,7 @@ export class HatRoom {
   /**
    * @param {import('./environment.js').Hub} hub
    * @param {import('./assets.js').Assets} assets
-   * @param {{audio:{playButton:()=>void}, onHat:(id:string|null)=>void, onHue:(deg:number)=>void}} hooks
+   * @param {{audio:{playButton:()=>void}, onHat:(id:string|null)=>void, onHue:(deg:number)=>void, onMirror:(on:boolean)=>void}} hooks
    */
   constructor(hub, assets, hooks) {
     this.hub = hub; this.assets = assets; this.hooks = hooks;
@@ -52,7 +52,7 @@ export class HatRoom {
     this._mirror();
     this.group.updateMatrixWorld(true);
     this._finishInteraction();
-    this.syncStyle({ hat: null, hue: 0 });
+    this.syncStyle({ hat: null, hue: 0, mirror: MIRROR.defaultOn });
   }
 
   _structure(t) {
@@ -96,7 +96,7 @@ export class HatRoom {
   // ---- hat console ------------------------------------------------------------------------
   _hatConsole() {
     const con = new THREE.Group();
-    con.position.set(this.x1 - 0.12, 0.95, this.zc);
+    con.position.set(this.x1 - 0.12, 0.8, this.zc);
     con.rotation.y = -Math.PI / 2; // local +Z faces -X (into the room); local +X = world +Z
     this.group.add(con);
     this.console = con;
@@ -157,7 +157,7 @@ export class HatRoom {
   // ---- hue slider -------------------------------------------------------------------------
   _hueConsole() {
     const con = new THREE.Group();
-    con.position.set(0, 1.0, this.z1 - 0.1);
+    con.position.set(0, 0.8, this.z1 - 0.1);
     con.rotation.y = Math.PI; // faces -Z, into the room
     this.group.add(con);
     this.hueConsole = con;
@@ -207,30 +207,60 @@ export class HatRoom {
     this._drawHueText(deg);
   }
 
-  // ---- mirror -----------------------------------------------------------------------------
+  // ---- mirror + its physical ON/OFF button --------------------------------------------------
   _mirror() {
-    const mw = 1.4; const mh = 2.2;
-    this.mirrorCentre = new THREE.Vector3(this.x0 + 0.05, 1.3, this.zc);
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.06, mh + 0.14, mw + 0.14), new THREE.MeshLambertMaterial({ color: 0x5a4a2a }));
-    frame.position.set(this.x0 + 0.03, 1.3, this.zc);
+    const mw = 1.6; const mh = 2.0; const cy = 1.1;
+    this.mirrorCentre = new THREE.Vector3(this.x0 + 0.05, cy, this.zc);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.06, mh + 0.16, mw + 0.16), new THREE.MeshLambertMaterial({ color: 0x8a6a2e }));
+    frame.position.set(this.x0 + 0.03, cy, this.zc);
     this.group.add(frame);
-    const geo = new THREE.PlaneGeometry(mw, mh);
-    // Real planar reflection, rendered once PER EYE by Reflector's onBeforeRender, so it is
-    // stereo-correct in VR. Only rendered while the player is near (see MirrorGate).
-    this.reflector = new Reflector(geo, {
-      textureWidth: MIRROR.textureSize, textureHeight: MIRROR.textureSize,
-      clipBias: 0.003, color: 0xd8d8d8, multisample: MIRROR.multisample,
-    });
-    this.reflector.position.copy(this.mirrorCentre);
-    this.reflector.rotation.y = Math.PI / 2; // normal +X (into the room)
-    this.reflector.visible = false;
-    this.group.add(this.reflector);
-    // Cheap stand-in while far away: a dark glossy-looking plane, no render pass.
-    this.placeholder = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x15171c }));
-    this.placeholder.position.copy(this.mirrorCentre);
-    this.placeholder.rotation.y = Math.PI / 2;
-    this.group.add(this.placeholder);
-    this.gate = new MirrorGate(MIRROR.enterDistance, MIRROR.exitDistance);
+    // Real planar reflection (see mirror.js). Normal +X = into the room.
+    this.mirror = new LiveMirror({ width: mw, height: mh, textureSize: MIRROR.textureSize, multisample: MIRROR.multisample });
+    this.mirror.object.position.copy(this.mirrorCentre);
+    this.mirror.object.rotation.y = Math.PI / 2;
+    this.group.add(this.mirror.object);
+    this.mirror.setOn(MIRROR.defaultOn);
+
+    // Toggle button directly beside the mirror (on the viewer's right: -Z when facing the wall).
+    const con = new THREE.Group();
+    con.position.set(this.x0 + 0.12, 0.85, this.zc - (mw / 2 + 0.55));
+    con.rotation.y = Math.PI / 2; // local +Z faces +X (into the room)
+    this.group.add(con);
+    this.mirrorConsole = con;
+    con.add(new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.62, 0.06), new THREE.MeshLambertMaterial({ color: 0x23202b })));
+    const fr = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.7, 0.04), new THREE.MeshLambertMaterial({ color: 0x5a4a2a }));
+    fr.position.z = -0.03;
+    con.add(fr);
+    this.mirrorBorder = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.34), new THREE.MeshBasicMaterial({ color: 0x57ff7a, toneMapped: false }));
+    this.mirrorBorder.position.set(0, -0.06, 0.034);
+    con.add(this.mirrorBorder);
+    this.mirrorKey = new THREE.Group();
+    const face = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.28, TILE_D), new THREE.MeshLambertMaterial({ color: 0x2f3038 }));
+    face.position.z = TILE_D / 2 + 0.004;
+    this.mirrorKey.add(face);
+    this.mirrorLabelMat = new THREE.MeshBasicMaterial({ toneMapped: false });
+    const lab = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.24), this.mirrorLabelMat);
+    lab.position.z = TILE_D + 0.006;
+    this.mirrorKey.add(lab);
+    this.mirrorKey.position.set(0, -0.06, 0.03);
+    con.add(this.mirrorKey);
+    this.mirrorLamp = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.07), new THREE.MeshBasicMaterial({ color: 0x57ff7a, toneMapped: false }));
+    this.mirrorLamp.position.set(0, 0.2, 0.034);
+    con.add(this.mirrorLamp);
+    this.mirrorLabels = {
+      on: labelTexture('MIRROR: ON', 256, 112, { bg: '#17331f', fg: '#9dffb5', size: 34 }),
+      off: labelTexture('MIRROR: OFF', 256, 112, { bg: '#2a2a2e', fg: '#b0b0b8', size: 34 }),
+      err: labelTexture('MIRROR ERROR', 256, 112, { bg: '#4a1515', fg: '#ffb0b0', size: 28 }),
+    };
+    this.mirrorDepress = 0; this.mirrorPressTimer = 0;
+  }
+
+  _setMirrorVisual() {
+    const on = this.mirror.on;
+    this.mirrorLabelMat.map = this.mirror.failed ? this.mirrorLabels.err : (on ? this.mirrorLabels.on : this.mirrorLabels.off);
+    this.mirrorLabelMat.needsUpdate = true;
+    this.mirrorBorder.visible = on;
+    this.mirrorLamp.material.color.set(on ? 0x57ff7a : 0x4a2020);
   }
 
   _finishInteraction() {
@@ -246,6 +276,11 @@ export class HatRoom {
     const a = new THREE.Vector3(-0.9, 0.1, 0.07).applyMatrix4(this.hueConsole.matrixWorld);
     const b = new THREE.Vector3(0.9, 0.1, 0.07).applyMatrix4(this.hueConsole.matrixWorld);
     this.slider = new SliderTouch({ a, b, value: 0 });
+    const k = new THREE.Box3(
+      new THREE.Vector3(-0.3, -0.14, 0), new THREE.Vector3(0.3, 0.14, TILE_D + 0.004),
+    ).applyMatrix4(new THREE.Matrix4().multiplyMatrices(this.mirrorConsole.matrixWorld, new THREE.Matrix4().makeTranslation(0, -0.06, 0.03)));
+    // Own TouchButtons instance: needs the hand to leave the button before it can fire again.
+    this.mirrorTouch = new TouchButtons([{ id: 'mirror', min: { x: k.min.x, y: k.min.y, z: k.min.z }, max: { x: k.max.x, y: k.max.y, z: k.max.z } }]);
   }
 
   /** Make the room display the stored avatar style (also used after load and on any change). */
@@ -256,6 +291,7 @@ export class HatRoom {
     }
     if (!this.slider.dragging) this.slider.value = Math.min(1, (style.hue || 0) / 360);
     this._setHueVisual(this.slider.value * 360);
+    if (style.mirror !== undefined) { this.mirror.setOn(style.mirror); this._setMirrorVisual(); }
   }
 
   /** @param {({x,y,z}|null)[]} hands effective hand world positions; @param {{x,y,z}|null} head */
@@ -281,11 +317,16 @@ export class HatRoom {
       this.hooks.onHue(deg);
     }
 
-    if (head) {
-      const dx = head.x - this.mirrorCentre.x; const dy = head.y - this.mirrorCentre.y; const dz = head.z - this.mirrorCentre.z;
-      const on = this.gate.update(Math.hypot(dx, dy, dz));
-      this.reflector.visible = on;
-      this.placeholder.visible = !on;
+    // Mirror ON/OFF button: one toggle per contact (the hand must leave before it can fire again).
+    for (const f of this.mirrorTouch.update(dt, hands)) {
+      this.mirrorPressTimer = PANEL.pressRelease;
+      this.hooks.audio.playButton();
+      this.hooks.onMirror(!this.mirror.on);
     }
+    if (this.mirrorPressTimer > 0) this.mirrorPressTimer -= dt;
+    const md = (this.mirrorPressTimer > 0 || this.mirrorTouch.touching[0]) ? PANEL.buttonPressDepth : 0;
+    this.mirrorDepress += (md - this.mirrorDepress) * Math.min(1, dt * 30);
+    this.mirrorKey.position.z = 0.03 - this.mirrorDepress;
+    if (this.mirror.failed && this.mirrorLabelMat.map !== this.mirrorLabels.err) this._setMirrorVisual();
   }
 }

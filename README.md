@@ -1,4 +1,4 @@
-# GRILLA v0.2 (VR prototype)
+# GRILLA v0.3 (VR prototype)
 
 A Gorilla Tag-inspired, VR-only fan game prototype that runs in the browser with
 WebXR. Built with HTML, CSS, JavaScript, Three.js and Vite. No backend, no Unity.
@@ -21,7 +21,7 @@ WebXR needs a secure context: `localhost` counts, a LAN IP over plain HTTP does 
 1. Easiest: deploy to GitHub Pages (below) and open the HTTPS URL in Quest Browser.
 2. Or dev over USB: enable Developer Mode, connect the headset, run
    `adb reverse tcp:5173 tcp:5173`, then open `http://localhost:5173` in Quest Browser.
-3. Press **PLAY**, accept the VR prompt. Check: loading screen with `v0.2`, chime, dither reveal,
+3. Press **PLAY**, accept the VR prompt. Check: loading screen with `v0.3`, chime, dither reveal,
    then push off the floor/walls with your hands. Right thumbstick left/right = snap turn (45 deg).
 4. Walk your hands to the green TURNING SETTINGS panel in front of the spawn and touch a button.
 
@@ -61,8 +61,9 @@ src/mic.js            local microphone level meter (never recorded/played/sent)
 src/hue.js            red-fill-only hue shift (shader patch + tested JS replica)
 src/avatarstyle.js    saved hat + hue (localStorage, own key)
 src/hats.js           the free hat list
-src/hatroom.js        Hat Room: hat tiles, hue slider, mirror
-src/hatroomlogic.js   slider drag + mirror distance hysteresis (pure, tested)
+src/hatroom.js        Hat Room: hat tiles, hue slider, mirror + its ON/OFF button
+src/mirror.js         LiveMirror: Reflector-based live mirror with manual ON/OFF and state restore
+src/hatroomlogic.js   slider drag logic (pure, tested)
 src/micswitch.js      hub wall switch that turns the mic OFF
 src/rigmath.js        rig pivot / arm solver maths (tested)
 src/audio.js          WebAudio, startup chime, button + material sounds
@@ -198,3 +199,73 @@ which would surface import-path mistakes (for example `three/addons/objects/Refl
 - **Saved cosmetics**: pick a hat and colour, leave VR, reload the page, press PLAY: they should be applied at spawn.
 - **Mirror**: stand within about 3.5 m of the west wall mirror to see your reflection (hat, colour, mouth, eyes, arms);
   walk beyond about 4.5 m and it turns into a dark panel.
+
+---
+
+# v0.3 (bug-fix update)
+
+## 1. Viewpoint height and floor reach
+**Root cause.** In v0.2 I fixed the torso gap by *stretching the torso art* down to the floor, but never
+revisited where the viewpoint sits. The tracked head rested 0.95 m above the virtual floor
+(`bodyDrop 0.75 + bodyRadius 0.2`), so (a) the eyes stayed high relative to the character, (b) the torso had to be
+stretched x1.67 to bridge head-to-floor, putting the shoulders 0.62 m above the floor (more than the 0.55 m arm
+without stretching), and (c) with the hand reach scale (x1.25) a hand had to be ~0.72 m below the head to touch the
+floor. There was no duplicated camera offset or a separate controller offset: camera, controllers and the hand
+collision points already share one tracking origin (the rig), and I did **not** touch the XR camera pose or any
+controller pose.
+
+**Fix.** One new calibration value, `REST_HEAD_HEIGHT` in `src/config.js` (now **0.75 m**), is the height of the
+eyes above the virtual floor when the body rests. `bodyDrop` is derived from it, and the torso stretch, shoulder
+heights, and floor contact all follow. The virtual floor never moves. Because the rig origin is the single transform
+applied to the headset *and* both controllers (hands are measured relative to the head), they stay 1:1 with each
+other. With 0.75: torso stretch drops from x1.67 to about x1.23, shoulders sit at about 0.45 m (reachable with an
+unstretched arm), and a hand ~0.56 m below the head reaches the floor (unit-tested).
+Tuning: lower `REST_HEAD_HEIGHT` = closer floor/shorter monkey; raise = the opposite. `LOCOMOTION.handDrop` and
+`reachScale` remain the "hand reach" knobs (left unchanged). The Hat Room consoles were lowered to match.
+
+## 2. Mirror
+**Why the old mirror looked like a flat colour (honest diagnosis).** I cannot run the headset, so this is from
+reading the code, not from reproducing it. (1) The reflection only rendered within 3.5 m of the mirror; everywhere
+else (including most of the room from the doorway) a plain dark panel was shown, which reads as "a flat colour".
+(2) When it did render, nothing checked or restored renderer state around the pass, and nothing reported whether
+the pass really ran in VR, so a failing pass would silently show only the tint. The mirror was correctly oriented
+(normal +X into the room) and used the official `Reflector`, so I did not find a wrong normal or unassigned texture.
+
+**New behaviour.** The distance switching is gone. A physical **MIRROR: ON/OFF** button sits directly beside the
+mirror (on the right as you face it), works with either hand, toggles once per contact (the hand must leave before it
+can fire again), plays ButtonPress.ogg, and shows a lit border/label. The choice is saved (`grilla.avatar.v1`, key
+`mirror`); a fresh install (or an older save without it) defaults to ON.
+- ON: `Reflector` renders the scene from the reflected eye camera. In WebXR three.js draws the mirror once per eye with
+  that eye's camera, so each eye gets its own reflection (2 passes/frame at 512x512). It hides itself during its own
+  pass, clips at the mirror plane, and `mirror.js` captures and restores the render target, XR-enabled flag, shadow
+  auto-update, scissor test and the eye viewport around every pass (in a `finally`).
+- OFF: no pass runs, the render target is freed (`dispose()`), and a dark inactive panel is shown.
+- The avatar is not hidden in first person (its planes sit behind the camera), so the reflection already includes the
+  avatar, hat, hue, mouth, eyes and pupils; no special layer was needed.
+- If the pass throws 3 times it switches itself off and the button says MIRROR ERROR (details in the console and in
+  `window.grilla.hatRoom.mirror.stats`).
+- WebGL context loss: three.js re-creates render targets when they are next used.
+
+## Files changed in v0.3
+`src/config.js` (REST_HEAD_HEIGHT, MIRROR), `src/character.js` (torso fit uses REST_HEAD_HEIGHT), `src/mirror.js` (new),
+`src/hatroom.js` (mirror button, no distance gate, lower consoles), `src/hatroomlogic.js` (gate removed),
+`src/avatarstyle.js` (mirror preference), `src/main.js` (mirror hook), tests (`hand`, `locomotion`, `avatar`,
+`hatroom`, `touch`), this README, `package.json`.
+
+## What was tested
+**Actually run (Node, `npm test`, 91 tests):** floor reach with the real locomotion solver (either hand, standing
+head), torso stretch and shoulder/arm numbers with the new height, one-value calibration, mirror preference
+defaults/persistence (fresh = ON, old saves load, hat/hue saves keep it), plus all earlier tests.
+**Not run (needs three.js, a GPU, a browser or a headset):** the mirror reflection itself, the per-eye passes, the
+button on screen, and how the new height *feels*. Nothing is verified on Quest 2/3/3S or PCVR.
+
+## Quest Browser checks
+1. Push to GitHub; wait for the Action to go green; open the site in Quest Browser; press PLAY.
+2. Stand naturally. Lower each hand toward the floor: it should reach comfortably without crouching. Push off with
+   each hand and both together. Look down: torso, arms and hands should look proportionate.
+3. Walk through the south doorway into the Hat Room. The mirror should show your monkey live (move, turn, talk,
+   shout, change hat/colour). Touch **MIRROR: ON/OFF** beside it: it should switch off (dark panel) and back on, once
+   per touch. Leave the page and come back: the state should be remembered.
+4. If the mirror is blank in VR, open the browser console (remote debugging) and run
+   `grilla.hatRoom.mirror.stats` - `renders` should rise about 2 per frame while ON; tell me `errors`/`error`.
+5. If the height still feels off, change `REST_HEAD_HEIGHT` in `src/config.js` (try 0.70 or 0.80) and rebuild.

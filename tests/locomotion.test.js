@@ -163,3 +163,19 @@ test('a resting hand holding the floor reports no repeated impacts', () => {
   const impacts = run(loco, 120, () => [{ ...REST_L, y: y - 0.004 }, UP_R]);
   assert.equal(impacts.length, 0);
 });
+
+test('v0.3: with a standing head (1.6 m), either hand ~0.55 m below the head touches the virtual floor', () => {
+  for (const side of [0, 1]) {
+    const loco = makePlayer(makeWorld());
+    run(loco, 360, () => [UP_L, UP_R]); // settle at rest height
+    let touched = false;
+    for (let i = 0; i < 120 && !touched; i++) {
+      const y = 1.7 - i * 0.01; // lower the hand slowly; head stays at 1.6, so this is 0.1 .. below
+      const hands = side === 0 ? [{ ...REST_L, y }, UP_R] : [UP_L, { ...REST_R, y }];
+      loco.step(DT, HEAD, hands);
+      touched = loco.hands[side].touching;
+      if (touched) assert.ok(HEAD.y - y <= 0.62, `needed hand ${(HEAD.y - y).toFixed(2)} m below head`);
+    }
+    assert.ok(touched, `hand ${side} never reached the floor`);
+  }
+});

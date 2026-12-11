@@ -115,3 +115,28 @@ test('hat icon bounding boxes match the real PNG alpha (within a pixel)', () => 
     }
   }
 });
+
+// ---- mirror preference (v0.3) ----
+const memStore = (init = {}) => { const m = { ...init }; return { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, m }; };
+test('mirror: fresh install defaults to ON; the choice persists; old v0.2 saves (no mirror field) still load as ON', () => {
+  const s = memStore();
+  const a = new AvatarStyle(HAT_IDS, s);
+  assert.equal(a.mirror, true);
+  assert.equal(a.setMirror(false), true);
+  assert.equal(a.setMirror(false), false);
+  assert.equal(new AvatarStyle(HAT_IDS, s).mirror, false);
+  new AvatarStyle(HAT_IDS, s).setMirror(true);
+  assert.equal(new AvatarStyle(HAT_IDS, s).mirror, true);
+  const old = memStore({ [AVATAR_STORAGE_KEY]: JSON.stringify({ hat: 'top', hue: 120 }) });
+  const b = new AvatarStyle(HAT_IDS, old);
+  assert.deepEqual([b.hat, b.hue, b.mirror], ['top', 120, true]);
+  const bad = memStore({ [AVATAR_STORAGE_KEY]: JSON.stringify({ mirror: 'yes' }) });
+  assert.equal(new AvatarStyle(HAT_IDS, bad).mirror, true);
+});
+test('mirror: hat and hue changes keep the saved mirror choice', () => {
+  const s = memStore();
+  const a = new AvatarStyle(HAT_IDS, s);
+  a.setMirror(false); a.setHat('top'); a.setHue(200);
+  const b = new AvatarStyle(HAT_IDS, s);
+  assert.deepEqual([b.hat, b.hue, b.mirror], ['top', 200, false]);
+});

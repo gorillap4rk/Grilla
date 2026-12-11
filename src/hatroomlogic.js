@@ -50,18 +50,3 @@ export class SliderTouch {
     return { value: this.value, changed, dragging: this.hand >= 0 };
   }
 }
-
-/** Enter/exit hysteresis so the mirror does not flicker on and off at the boundary. */
-export class MirrorGate {
-  constructor(enter = 3.5, exit = 4.5) {
-    if (exit < enter) throw new Error('exit distance must be >= enter distance');
-    this.enter = enter; this.exit = exit; this.active = false;
-  }
-
-  update(distance) {
-    if (!Number.isFinite(distance)) { this.active = false; return false; }
-    if (!this.active && distance <= this.enter) this.active = true;
-    else if (this.active && distance >= this.exit) this.active = false;
-    return this.active;
-  }
-}

@@ -244,6 +244,7 @@ function startLoading() {
       audio,
       onHat: (id) => avatar.setHat(id),
       onHue: (deg) => avatar.setHue(deg),
+      onMirror: (on) => avatar.setMirror(on),
     });
     hatRoom.syncStyle(avatar);
     avatar.onChange((a) => {

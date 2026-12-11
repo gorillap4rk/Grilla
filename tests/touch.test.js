@@ -57,7 +57,7 @@ test('buttons are not part of the locomotion world: pressing one creates no loco
   // Reach the right hand forward into the button.
   for (let i = 0; i < 80; i++) {
     const z = -0.1 - i * 0.012;
-    loco.step(DT, HEAD, [{ ...REST_L, y: 1.7 }, { x: 0.0, y: 1.3, z }]);
+    loco.step(DT, HEAD, [{ ...REST_L, y: 1.7 }, { x: 0.0, y: 1.6, z }]);
     fired += t.update(DT, [loco.hands[0].tracked ? loco.hands[0].world : null, loco.hands[1].world]).length;
   }
   const after = loco.headWorld(HEAD);

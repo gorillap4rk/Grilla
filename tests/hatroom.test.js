@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SliderTouch, MirrorGate, projectOnSegment } from '../src/hatroomlogic.js';
-import { MIRROR } from '../src/config.js';
+import { SliderTouch, projectOnSegment } from '../src/hatroomlogic.js';
 
 const A = { x: 0, y: 1, z: 0 }; const B = { x: 2, y: 1, z: 0 };
 
@@ -34,18 +33,4 @@ test('slider: range is exactly 0..1 (maps to 0..360 degrees)', () => {
   s.update([{ x: 3.5, y: 1, z: 0 }, null]);
   assert.ok(s.value <= 1 && s.value >= 0);
   assert.equal(projectOnSegment({ x: -5, y: 1, z: 0 }, A, B).t, 0);
-});
-
-test('mirror gate: on at 3.5 m, off at 4.5 m, no flicker in between', () => {
-  const g = new MirrorGate(MIRROR.enterDistance, MIRROR.exitDistance);
-  assert.equal(g.update(6), false);
-  assert.equal(g.update(4), false);
-  assert.equal(g.update(3.4), true);
-  assert.equal(g.update(4.2), true);
-  assert.equal(g.update(4.6), false);
-  assert.equal(g.update(4.0), false);
-  let flips = 0; let last = g.active;
-  for (let i = 0; i < 200; i++) { const a = g.update(4 + 0.4 * Math.sin(i)); if (a !== last) { flips++; last = a; } }
-  assert.ok(flips <= 2, `${flips}`);
-  assert.throws(() => new MirrorGate(5, 4));
 });
