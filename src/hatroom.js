@@ -9,7 +9,7 @@ import { HUB, HAT_ROOM, MIRROR, PANEL } from './config.js';
 import { HATS } from './hats.js';
 import { TouchButtons } from './touch.js';
 import { labelTexture } from './panel.js';
-import { SliderTouch } from './hatroomlogic.js';
+import { SliderTouch, mirrorFrameLayout } from './hatroomlogic.js';
 import { hueShiftRed } from './hue.js';
 import { METAL_PLATE } from './environment.js';
 
@@ -210,10 +210,16 @@ export class HatRoom {
   // ---- mirror + its physical ON/OFF button --------------------------------------------------
   _mirror() {
     const mw = 1.6; const mh = 2.0; const cy = 1.1;
-    this.mirrorCentre = new THREE.Vector3(this.x0 + 0.05, cy, this.zc);
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.06, mh + 0.16, mw + 0.16), new THREE.MeshLambertMaterial({ color: 0x8a6a2e }));
-    frame.position.set(this.x0 + 0.03, cy, this.zc);
-    this.group.add(frame);
+    // Four separate rails around an OPEN aperture (never a solid plate), and the reflecting plane
+    // stands 1.5 cm in front of the rails' front face, so nothing can hide it.
+    const lay = mirrorFrameLayout({ wallX: this.x0, zc: this.zc, cy, width: mw, height: mh });
+    const frameMat = new THREE.MeshLambertMaterial({ color: 0x8a6a2e });
+    for (const r of Object.values(lay.rails)) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(r.sx, r.sy, r.sz), frameMat);
+      rail.position.set(r.cx, r.cy, r.cz);
+      this.group.add(rail);
+    }
+    this.mirrorCentre = new THREE.Vector3(lay.reflectorX, cy, this.zc);
     // Real planar reflection (see mirror.js). Normal +X = into the room.
     this.mirror = new LiveMirror({ width: mw, height: mh, textureSize: MIRROR.textureSize, multisample: MIRROR.multisample });
     this.mirror.object.position.copy(this.mirrorCentre);

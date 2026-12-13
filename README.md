@@ -1,4 +1,4 @@
-# GRILLA v0.3 (VR prototype)
+# GRILLA v0.4 (VR prototype)
 
 A Gorilla Tag-inspired, VR-only fan game prototype that runs in the browser with
 WebXR. Built with HTML, CSS, JavaScript, Three.js and Vite. No backend, no Unity.
@@ -21,7 +21,7 @@ WebXR needs a secure context: `localhost` counts, a LAN IP over plain HTTP does 
 1. Easiest: deploy to GitHub Pages (below) and open the HTTPS URL in Quest Browser.
 2. Or dev over USB: enable Developer Mode, connect the headset, run
    `adb reverse tcp:5173 tcp:5173`, then open `http://localhost:5173` in Quest Browser.
-3. Press **PLAY**, accept the VR prompt. Check: loading screen with `v0.3`, chime, dither reveal,
+3. Press **PLAY**, accept the VR prompt. Check: loading screen with `v0.4`, chime, dither reveal,
    then push off the floor/walls with your hands. Right thumbstick left/right = snap turn (45 deg).
 4. Walk your hands to the green TURNING SETTINGS panel in front of the spawn and touch a button.
 
@@ -269,3 +269,29 @@ button on screen, and how the new height *feels*. Nothing is verified on Quest 2
 4. If the mirror is blank in VR, open the browser console (remote debugging) and run
    `grilla.hatRoom.mirror.stats` - `renders` should rise about 2 per frame while ON; tell me `errors`/`error`.
 5. If the height still feels off, change `REST_HEAD_HEIGHT` in `src/config.js` (try 0.70 or 0.80) and rebuild.
+
+---
+
+# v0.4 (mirror repair)
+
+**Root cause (confirmed in the code):** the v0.3 mirror "frame" was one solid box, `BoxGeometry(0.06, mh+0.16, mw+0.16)`,
+centred at `x0 + 0.03` (so it spanned `x0 .. x0+0.06` and covered the whole mirror area), while the reflector plane was
+placed at `x0 + 0.05`, i.e. *inside* the box, behind its front face. The orange/brown rectangle in the Quest screenshot is
+that box. My v0.3 diagnosis (distance gating) was incomplete: the frame bug was mine and would have hidden the mirror
+regardless of whether the reflection pass worked.
+
+**Fix:** the box is replaced by four separate rails (left, right, top, bottom) that surround an open aperture
+(`mirrorFrameLayout` in `src/hatroomlogic.js`), and the reflector plane now stands 1.5 cm in front of the rails' front face
+(`x0 + 0.075`), so no mesh can cover it and there is no z-fighting. Unit tests check that no rail overlaps the aperture, that
+every rail is behind the reflector and inside the wall, and that the rails fully enclose the opening. The OFF placeholder is a
+child of the same plane and is hidden while ON. The ON/OFF button, saved state and `LiveMirror` pass/state-restore are unchanged.
+A failed reflection still shows `MIRROR ERROR` on the button instead of ON (and logs to the console).
+
+**Files changed:** `src/hatroom.js`, `src/hatroomlogic.js`, `tests/hatroom.test.js`, `src/config.js` (version), `package.json`, README.
+
+**Verified:** `node --test` 92/92 pass (node syntax checks of every module pass).
+**NOT verified (the sandbox has no network, so three.js and Vite cannot be installed here):** `npm run build`, any browser render,
+and any Quest/PCVR run. The reflection pass itself (Reflector per-eye rendering, render-target sampling, both eyes) has
+still never been executed by me. After pushing, the GitHub Action runs `npm test` and `vite build`; then in Quest Browser check the
+mirror. If it shows a reflection, the frame was the whole problem. If not, run `grilla.hatRoom.mirror.stats` in the console:
+`renders` should rise ~2/frame while you look at the mirror, `errors` should stay 0; send me those numbers.

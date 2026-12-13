@@ -50,3 +50,23 @@ export class SliderTouch {
     return { value: this.value, changed, dragging: this.hand >= 0 };
   }
 }
+
+/**
+ * Layout of the mirror frame on the west wall (world axes: the mirror faces +X, its width runs
+ * along Z and its height along Y). Four separate rails surround an OPEN aperture, and the
+ * reflecting plane sits in front of every rail so nothing can cover it.
+ * Boxes are { cx, cy, cz, sx, sy, sz } (centre and full size).
+ */
+export function mirrorFrameLayout({ wallX, zc, cy, width, height, border = 0.09, depth = 0.06, reflectorOffset = 0.015 }) {
+  const cx = wallX + depth / 2;
+  return {
+    rails: {
+      left: { cx, cy, cz: zc + width / 2 + border / 2, sx: depth, sy: height + 2 * border, sz: border },
+      right: { cx, cy, cz: zc - width / 2 - border / 2, sx: depth, sy: height + 2 * border, sz: border },
+      top: { cx, cy: cy + height / 2 + border / 2, cz: zc, sx: depth, sy: border, sz: width },
+      bottom: { cx, cy: cy - height / 2 - border / 2, cz: zc, sx: depth, sy: border, sz: width },
+    },
+    reflectorX: wallX + depth + reflectorOffset,
+    aperture: { zMin: zc - width / 2, zMax: zc + width / 2, yMin: cy - height / 2, yMax: cy + height / 2 },
+  };
+}

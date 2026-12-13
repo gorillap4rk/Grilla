@@ -1,6 +1,6 @@
-// All tunable values for Grilla v0.3. Units: metres, seconds, radians unless noted.
+// All tunable values for Grilla v0.4. Units: metres, seconds, radians unless noted.
 
-export const VERSION = 'v0.3';
+export const VERSION = 'v0.4';
 
 export const SETTINGS_STORAGE_KEY = 'grilla.settings.v1';
 

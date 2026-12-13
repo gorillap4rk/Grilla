@@ -1,6 +1,6 @@
 {
   "name": "grilla",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "Grilla v0.1 - Gorilla Tag-inspired WebXR fan game prototype",

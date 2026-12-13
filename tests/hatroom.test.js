@@ -34,3 +34,22 @@ test('slider: range is exactly 0..1 (maps to 0..360 degrees)', () => {
   assert.ok(s.value <= 1 && s.value >= 0);
   assert.equal(projectOnSegment({ x: -5, y: 1, z: 0 }, A, B).t, 0);
 });
+
+import { mirrorFrameLayout } from '../src/hatroomlogic.js';
+test('mirror frame: four rails around an open aperture, reflector in front of everything', () => {
+  const L = mirrorFrameLayout({ wallX: -4, zc: 7, cy: 1.1, width: 1.6, height: 2.0 });
+  assert.deepEqual(Object.keys(L.rails).sort(), ['bottom', 'left', 'right', 'top']);
+  const ap = L.aperture;
+  for (const [name, r] of Object.entries(L.rails)) {
+    const zMin = r.cz - r.sz / 2; const zMax = r.cz + r.sz / 2; const yMin = r.cy - r.sy / 2; const yMax = r.cy + r.sy / 2;
+    const overlapsAperture = zMin < ap.zMax - 1e-9 && zMax > ap.zMin + 1e-9 && yMin < ap.yMax - 1e-9 && yMax > ap.yMin + 1e-9;
+    assert.equal(overlapsAperture, false, `${name} rail covers the mirror opening`);
+    assert.ok(r.cx + r.sx / 2 < L.reflectorX, `${name} rail front face is not in front of the reflector`);
+    assert.ok(r.cx - r.sx / 2 >= -4 - 1e-9, `${name} rail is inside the wall`);
+  }
+  assert.ok(L.reflectorX > -4 && L.reflectorX - (-4 + 0.06) >= 0.01, 'clear offset from rails (no z-fighting)');
+  // the rails together enclose the aperture (corners covered, nothing missing)
+  const { left, right, top, bottom } = L.rails;
+  assert.ok(left.cz - left.sz / 2 >= ap.zMax - 1e-9 && right.cz + right.sz / 2 <= ap.zMin + 1e-9);
+  assert.ok(top.cy - top.sy / 2 >= ap.yMax - 1e-9 && bottom.cy + bottom.sy / 2 <= ap.yMin + 1e-9);
+});
