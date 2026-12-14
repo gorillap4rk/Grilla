@@ -11,7 +11,6 @@ import { TouchButtons } from './touch.js';
 import { labelTexture } from './panel.js';
 import { SliderTouch, mirrorFrameLayout } from './hatroomlogic.js';
 import { hueShiftRed } from './hue.js';
-import { METAL_PLATE } from './environment.js';
 
 const CW = 562; const CH = 360;
 const TILE_W = 0.54; const TILE_H = 0.5; const TILE_D = 0.06;
@@ -45,7 +44,7 @@ export class HatRoom {
     this.z0 = HUB.depth / 2 + t; // outer face of the hub's south wall = start of the room
     this.z1 = this.z0 + HAT_ROOM.depth;
     this.zc = (this.z0 + this.z1) / 2;
-    this._structure(t);
+    this._structure();
     this._signs();
     this._hatConsole();
     this._hueConsole();
@@ -55,19 +54,10 @@ export class HatRoom {
     this.syncStyle({ hat: null, hue: 0, mirror: MIRROR.defaultOn });
   }
 
-  _structure(t) {
+  _structure() {
+    // Walls, floor, ceiling and the mirrorPane collider come from the main-map layout data
+    // (facilitylayout.js) and are built by the Hub; this only adds the room's lamp and light.
     const hub = this.hub; const h = this.h;
-    const w = HAT_ROOM.width + 2 * t; const d = HAT_ROOM.depth + t;
-    const cz = this.z0 + d / 2;
-    const plate = this.assets.tex(METAL_PLATE).clone();
-    plate.wrapS = plate.wrapT = THREE.RepeatWrapping;
-    plate.repeat.set(w / 1.4, d / 1.4);
-    plate.needsUpdate = true;
-    hub.solid('hatFloor', 0, -t / 2, cz, w, t, d, 'metal', { material: new THREE.MeshLambertMaterial({ map: plate, color: 0xb8a8c8 }) });
-    hub.solid('hatCeiling', 0, h + t / 2, cz, w, t, d, 'concrete', { color: 0x50534f });
-    hub.solid('hatWallW', this.x0 - t / 2, h / 2, this.zc, t, h, HAT_ROOM.depth, 'concrete', { color: 0x6c6f6b });
-    hub.solid('hatWallE', this.x1 + t / 2, h / 2, this.zc, t, h, HAT_ROOM.depth, 'concrete', { color: 0x6c6f6b });
-    hub.solid('hatWallS', 0, h / 2, this.z1 + t / 2, w, h, t, 'concrete', { color: 0x6c6f6b });
     // Lighting: a warm lamp and its fixture.
     const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff1c4, toneMapped: false });
     hub.deco(0, h - 0.04, this.zc, 1.6, 0.06, 0.3, 'metal', { material: lampMat });

@@ -17,7 +17,7 @@ export class MouthController {
     this.shout = false;
     this.shoutTimer = 0;
     this.step = -1; // -1 = closed, otherwise index into talkSequence
-    this.mouth = 'closed';
+    this.mouth = 'micoff'; // microphone not running: the distinct MouthClosed4 resting state
     this.held = 0;
   }
 
@@ -29,10 +29,12 @@ export class MouthController {
   update(dt, raw) {
     const c = this.cfg;
     if (raw === null || raw === undefined || !Number.isFinite(raw)) {
-      // Microphone off or unavailable: stay in the normal resting state.
+      // Microphone disabled / denied / unsupported / unavailable: the mic-off mouth, immediately.
       this.reset();
       return this._out();
     }
+
+    if (this.mouth === 'micoff') { this.mouth = 'closed'; this.held = c.minDwell; } // mic is running: normal closed mouth
 
     // Smooth with a fast attack and a slower release so the mouth does not flutter.
     const tau = raw > this.level ? c.attackSeconds : c.releaseSeconds;

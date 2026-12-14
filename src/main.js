@@ -1,5 +1,6 @@
-// Grilla v0.2 - application entry. Orchestrates launcher -> WebXR session -> loading
-// screen -> spawn hub, and runs the per-frame update.
+// Grilla v0.5 - application entry. Orchestrates launcher -> WebXR session -> loading screen ->
+// first map (tutorial the first time, otherwise the main map), the one-time tutorial -> main
+// transition, and the per-frame update.
 
 import * as THREE from 'three';
 import { AUDIO, WORLD } from './config.js';
@@ -21,6 +22,12 @@ import { AvatarStyle } from './avatarstyle.js';
 import { hueUniform } from './hue.js';
 import { HatRoom } from './hatroom.js';
 import { MicSwitch } from './micswitch.js';
+import { Progression } from './progression.js';
+import { PlayerIdentity } from './playeridentity.js';
+import { MapManager } from './mapmanager.js';
+import { RevealGate } from './revealgate.js';
+import { buildTutorialMap } from './tutorialmap.js';
+import { Terminal } from './terminal.js';
 import { HAT_IDS, hatTexturePaths } from './hats.js';
 import { labelTexture } from './panel.js';
 
@@ -74,6 +81,19 @@ const avatar = new AvatarStyle(HAT_IDS); // saved hat + hue, loaded before anyth
 hueUniform.value = avatar.hue;
 let hatRoom = null;
 let micSwitch = null;
+let terminal = null;
+const progression = new Progression();
+const identity = new PlayerIdentity();
+let mapMgr = null;
+let tutorial = null;
+let assets = null;
+let revealGate = null;
+let route = 'tutorial';
+let switched = false;
+let sessionId = 0;
+let lastPoses = null;
+const frameWaiters = [];
+const nextFrame = () => new Promise((r) => frameWaiters.push(r));
 
 // Head-locked "MIC" badge, only ever visible inside VR (it is a child of the camera).
 const micBadge = new THREE.Mesh(
@@ -177,14 +197,16 @@ function failEntry(e) {
 }
 
 function onSessionEnd() {
+  sessionId++; // aborts any transition that was in flight (the tutorial flag stays false)
+  audio.stopMusic({ fade: 0 });
   renderer.setAnimationLoop(null);
   if (mic.active) {
     mic.disable(); // release the microphone when leaving VR; the player must re-enable it
     els.micStatus.textContent = 'Microphone turned off because you left VR. Press Enable to use it again.';
   }
+  state = 'launcher';
   if (loading && !loading.done) loading.dispose();
   loading = null;
-  state = 'launcher';
   els.launcher.hidden = false;
   els.play.disabled = false;
   setStatus('VR session ended. Press PLAY to go back in.', 'ok');
@@ -192,54 +214,36 @@ function onSessionEnd() {
 
 // ---- loading ----------------------------------------------------------------
 
-function startLoading() {
-  state = 'loading';
-  els.launcher.hidden = true;
-  lastTime = performance.now() / 1000;
-  rig.position.set(WORLD.spawn.x, WORLD.spawn.y, WORLD.spawn.z);
-  rig.rotation.set(0, 0, 0);
-  loading = new LoadingScreen(rig, els.icon);
-  renderer.setAnimationLoop(onFrame);
+/** Waits for the REAL end of the startup chime (never a fixed delay); a failure cannot deadlock. */
+function trackChime(gate) {
+  const guard = setTimeout(() => gate.markChimeFinished(), 30000); // absolute safety net
+  const done = () => { clearTimeout(guard); gate.markChimeFinished(); };
+  audio.playStartup().then(done, done); // memoized: never a second chime
+}
 
-  if (built) {
-    // Re-entering VR: nothing to download. Show the sequence again quickly.
-    audio.resetStartup();
-    audio.playStartup();
-    loading.setProgress(1, 'Ready');
-    state = 'ready';
-    return;
-  }
+function setFog(kind) {
+  scene.fog = kind === 'tutorial' ? new THREE.FogExp2(0x2a1020, 0.012) : new THREE.FogExp2(0x0b0d0c, 0.02);
+}
 
-  const tracker = new LoadTracker();
-  tracker.onProgress = (p, label) => { if (loading) loading.setProgress(p, label); };
-  const assets = new Assets(tracker, audio.ctx);
-  audio.attach(assets);
+function registerTutorial() {
+  tutorial = buildTutorialMap();
+  tutorial.onEnter = ((orig) => () => { orig(); setFog('tutorial'); })(tutorial.onEnter);
+  mapMgr.register('tutorial', tutorial);
+}
 
-  // Real work, each counted when it actually completes.
-  assets.texture(CHARACTER_TEXTURES.torsoFront);
-  for (const path of Object.values(CHARACTER_TEXTURES)) if (path !== CHARACTER_TEXTURES.torsoFront) assets.texture(path);
-  for (const path of hatTexturePaths()) assets.texture(path);
-  assets.texture(METAL_PLATE, { pixelArt: false, repeat: true });
-  if (audio.ctx) {
-    // Startup chime first, played as soon as it is decoded (once, never looped).
-    assets.audio(AUDIO.startupChime, { onLoaded: () => audio.playStartup() });
-    for (const clip of AudioSystem.requiredClips()) if (clip !== AUDIO.startupChime) assets.audio(clip);
-  }
-
-  tracker.add('Building spawn hub', () => {
-    hub = new Hub(assets);
-    scene.add(hub.group);
-  }, { after: true });
-  tracker.add('Building character', () => {
-    character = new MonkeyCharacter(assets);
-    scene.add(character.group);
-    character.setHat(avatar.hat); // saved look is applied before gameplay starts
-  }, { after: true });
-  tracker.add('Building settings panel', () => {
+/** Build the main map (facility, hub, computer, hat room, panel). Each step counts as real progress. */
+function addMainMapTasks(tracker) {
+  const step = (label, fn) => tracker.add(label, async () => { await nextFrame(); fn(); }, { after: true });
+  step('Building facility', () => { hub = new Hub(assets); });
+  step('Building control panel', () => {
     panel = new SettingsPanel(hub.panelPosition, settings, audio);
     hub.group.add(panel.group);
-  }, { after: true });
-  tracker.add('Building hat room', () => {
+  });
+  step('Building computer', () => {
+    terminal = new Terminal({ identity, audio });
+    hub.group.add(terminal.group);
+  });
+  step('Building hat room', () => {
     hatRoom = new HatRoom(hub, assets, {
       audio,
       onHat: (id) => avatar.setHat(id),
@@ -247,32 +251,144 @@ function startLoading() {
       onMirror: (on) => avatar.setMirror(on),
     });
     hatRoom.syncStyle(avatar);
-    avatar.onChange((a) => {
-      hueUniform.value = a.hue;
-      if (character) character.setHat(a.hat);
-      hatRoom.syncStyle(a);
-    });
     micSwitch = new MicSwitch(new THREE.Vector3(1.65, 0.78, -hub.bounds.hd + 0.4), audio, () => mic.disable());
     micSwitch.sync(mic.active);
     hub.group.add(micSwitch.group);
+    mapMgr.register('main', {
+      id: 'main', group: hub.group, world: hub.world, spawn: hub.spawn,
+      update(dt, hands, head) {
+        hub.update(dt);
+        panel.update(dt, hands);
+        terminal.update(dt, hands);
+        hatRoom.update(dt, hands, head);
+        micSwitch.update(dt, hands);
+      },
+      onEnter() { setFog('main'); },
+    });
+  });
+}
+
+function startLoading() {
+  const sid = ++sessionId;
+  state = 'loading';
+  switched = false;
+  els.launcher.hidden = true;
+  lastTime = performance.now() / 1000;
+  rig.position.set(WORLD.spawn.x, WORLD.spawn.y, WORLD.spawn.z);
+  rig.rotation.set(0, 0, 0);
+  loading = new LoadingScreen(rig, els.icon);
+  route = progression.route();
+  // The dissolve waits for BOTH: scene ready and the startup chime really finished.
+  revealGate = new RevealGate({ needChime: true });
+  renderer.setAnimationLoop(onFrame);
+
+  if (built) {
+    // Re-entering VR: nothing to download. Same sequence again: chime, then the dithered reveal.
+    audio.resetStartup();
+    trackChime(revealGate);
+    revealGate.markSceneReady();
+    loading.setProgress(1, 'Ready');
+    state = 'ready';
+    return;
+  }
+
+  const tracker = new LoadTracker();
+  tracker.onProgress = (p, label) => { if (loading && sid === sessionId) loading.setProgress(p, label); };
+  assets = new Assets(tracker, audio.ctx);
+  audio.attach(assets);
+  mapMgr = null;
+
+  // Real work, each counted when it actually completes. MouthClosed4 (mic-off mouth) is part of
+  // CHARACTER_TEXTURES, so it is preloaded here before gameplay.
+  assets.texture(CHARACTER_TEXTURES.torsoFront);
+  for (const path of Object.values(CHARACTER_TEXTURES)) if (path !== CHARACTER_TEXTURES.torsoFront) assets.texture(path);
+  for (const path of hatTexturePaths()) assets.texture(path);
+  assets.texture(METAL_PLATE, { pixelArt: false, repeat: true });
+  if (audio.ctx) {
+    // Startup chime: played as soon as it is decoded (once, never looped).
+    assets.audio(AUDIO.startupChime, { onLoaded: () => audio.playStartup() });
+    for (const clip of AudioSystem.requiredClips()) if (clip !== AUDIO.startupChime) assets.audio(clip);
+    // Tutorial music is only fetched when the tutorial is going to be played.
+    if (route === 'tutorial') assets.audio(AUDIO.tutorialMusic);
+  }
+
+  tracker.add('Building character', () => {
+    character = new MonkeyCharacter(assets);
+    scene.add(character.group);
+    character.setHat(avatar.hat); // saved look is applied before gameplay starts
+    character.setName(identity.name);
+    identity.onChange((n) => { if (character) character.setName(n); });
+    avatar.onChange((a) => {
+      hueUniform.value = a.hue;
+      if (character) character.setHat(a.hat);
+      if (hatRoom) hatRoom.syncStyle(a);
+    });
   }, { after: true });
   tracker.add('Preparing physics', () => {
-    loco = new ArmLocomotion(hub.world, { gravity: WORLD.gravity });
+    loco = new ArmLocomotion(undefined, { gravity: WORLD.gravity });
+    mapMgr = new MapManager({ scene, loco });
   }, { after: true });
+  if (route === 'tutorial') tracker.add('Building tutorial', () => registerTutorial(), { after: true });
+  else addMainMapTasks(tracker);
 
   tracker.runAll().then(() => {
+    if (sid !== sessionId) return; // the session ended while loading
     built = true;
-    if (tracker.missing.length) {
-      console.warn('[Grilla] Missing assets (placeholders in use):', tracker.missing);
-    }
+    if (tracker.missing.length) console.warn('[Grilla] Missing assets (placeholders in use):', tracker.missing);
+    // No chime was decoded (missing file / no audio)? playStartup() then resolves at once.
+    trackChime(revealGate);
+    revealGate.markSceneReady();
     if (loading) loading.setProgress(1, 'Ready');
     if (state === 'loading') state = 'ready';
-    window.grilla = { settings, loco, hub, character, panel, hatRoom, avatar, mic, missing: tracker.missing };
+    window.grilla = { settings, loco, hub, character, panel, hatRoom, terminal, avatar, identity, progression, mapMgr, mic, missing: tracker.missing };
   }).catch((e) => {
     console.error('[Grilla] loading failed', e);
     setStatus(`Loading failed: ${e && e.message ? e.message : e}`, 'warn');
     xrm.end();
   });
+}
+
+// ---- tutorial -> main transition -----------------------------------------------
+
+/** The player fell into the exit pit: stop input, stop the music, black loading, build, switch, reveal. */
+async function beginTransition() {
+  const sid = sessionId;
+  state = 'transitioning'; // tick() no longer runs: input and locomotion are frozen
+  const poses = lastPoses;
+  const musicStopped = audio.stopMusic();
+  if (loading && !loading.done) loading.dispose();
+  loading = new LoadingScreen(rig, els.icon); // fully black immediately; NO startup chime here
+  if (poses && poses.head) { loading.place(poses.head, poses.headQuat); loading.follow(poses.head); }
+  loading.setProgress(0, 'Loading');
+  try {
+    if (!mapMgr.has('main')) {
+      const tracker = new LoadTracker();
+      tracker.onProgress = (p, label) => { if (loading && sid === sessionId) loading.setProgress(p, label); };
+      addMainMapTasks(tracker);
+      await tracker.runAll();
+      if (!mapMgr.has('main')) throw new Error('main map did not build');
+    }
+    await musicStopped;
+    if (sid !== sessionId || state !== 'transitioning') return; // left VR meanwhile: flag stays false
+    const head = lastPoses && lastPoses.head ? lastPoses.head : poses.head;
+    mapMgr.switchTo('main', head); // new collision world, velocity + contact history cleared, main spawn
+    applyRig();
+    progression.markTutorialCompleted(); // only now that the transition has succeeded
+    route = 'main';
+    loading.setProgress(1, 'Ready');
+    loading.startDissolve(); // dithered reveal (the chime is not replayed)
+    state = 'running';
+  } catch (e) {
+    console.error('[Grilla] tutorial -> main transition failed; staying in the tutorial', e);
+    if (sid !== sessionId) return;
+    tutorial.exit.reset();
+    const head = lastPoses && lastPoses.head ? lastPoses.head : poses.head;
+    mapMgr.switchTo('tutorial', head);
+    applyRig();
+    loading.startDissolve();
+    audio.startMusic();
+    state = 'running';
+  }
 }
 
 // ---- frame loop -------------------------------------------------------------
@@ -299,6 +415,7 @@ function onFrame(timeMs, frame) {
   if (!frame) return;
 
   const poses = xrm.samplePoses(frame);
+  lastPoses = poses;
 
   if (loading && !loading.done && poses.head) {
     loading.place(poses.head, poses.headQuat);
@@ -306,20 +423,29 @@ function onFrame(timeMs, frame) {
   }
 
   if (state === 'ready' && poses.head && loco) {
-    // Everything is loaded: put the player in the hub, then reveal it through the dither.
-    loco.spawnAtHead(
-      { x: hub.spawn.x, y: hub.spawn.y, z: hub.spawn.z }, hub.spawn.yaw, poses.head,
-    );
-    applyRig();
-    if (loading) loading.startDissolve();
-    state = 'running';
+    // Scene is ready: put the player in the first map right away (behind the black cover) ...
+    if (!switched) {
+      mapMgr.switchTo(route, poses.head);
+      applyRig();
+      switched = true;
+    }
+    // ... but only start the dither reveal once the startup chime has really finished.
+    if (revealGate.ready) {
+      const sid = sessionId;
+      loading.onDone = () => {
+        // Tutorial music starts after the reveal, only in the tutorial.
+        if (sid === sessionId && state === 'running' && mapMgr.activeId === 'tutorial') audio.startMusic();
+      };
+      loading.startDissolve();
+      state = 'running';
+    }
   } else if (state === 'running' && poses.head) {
     tick(dt, poses);
   }
 
   if (loading) loading.update(dt);
-  if (hub) hub.update(dt);
   renderer.render(scene, camera);
+  if (frameWaiters.length) frameWaiters.splice(0).forEach((r) => r());
 }
 
 function tick(dt, poses) {
@@ -333,17 +459,19 @@ function tick(dt, poses) {
   applyRig();
 
   const handsWorld = loco.hands.map((h) => (h.tracked ? h.world : null));
-  panel.update(dt, handsWorld);
-
   for (const im of impacts) audio.handleImpact(im);
+  mapMgr.update(dt, handsWorld, loco.lastHeadWorld);
 
-  hatRoom.update(dt, handsWorld, loco.lastHeadWorld);
-  micSwitch.update(dt, handsWorld);
+  // Safety net: never leave the player falling forever.
+  if (loco.lastHeadWorld.y < -25) {
+    mapMgr.switchTo(mapMgr.activeId, head);
+    applyRig();
+  }
 
   const yawLocal = poses.headQuat ? localHeadYaw(poses.headQuat) : null;
   if (yawLocal !== null) lastBodyYaw = loco.yaw + yawLocal;
 
-  // Face: mouth from the mic level (null when the mic is off -> closed mouth); pupils from head pose.
+  // Face: mouth from the mic level (null when the mic is off/denied/unsupported -> MouthClosed4).
   const face = mouthCtl.update(dt, mic.readLevel());
   let pitch = 0;
   if (poses.headQuat) {
@@ -355,6 +483,9 @@ function tick(dt, poses) {
   character.update(loco.lastHeadWorld, lastBodyYaw, handsWorld, dt, {
     handQuats: poses.handQuats, rigYaw: loco.yaw, face,
   });
+
+  // The dedicated exit volume ends the tutorial (once).
+  if (mapMgr.activeId === 'tutorial' && tutorial.exit.update(loco.lastHeadWorld)) beginTransition();
 }
 
 // ---- go ---------------------------------------------------------------------

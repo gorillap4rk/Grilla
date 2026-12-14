@@ -19,7 +19,21 @@ export class ImpactGate {
    */
   check(impact, now) {
     const c = this.cfg;
-    if (!impact || impact.speed < c.minImpactSpeed) return null; // tiny touches stay silent
+    if (!impact) return null;
+
+    // Per-surface override (the mirror pane and the observation window): always this one clip,
+    // gentle touches included, never a heavy variant, never the generic material sound.
+    const ov = c.surfaceOverrides && c.surfaceOverrides[impact.boxId];
+    if (ov) {
+      if (now - this.lastByHand[impact.hand] < c.overrideHandCooldown) return null;
+      const lastO = this.lastBySurface.get(impact.boxId);
+      if (lastO !== undefined && now - lastO < c.overrideSurfaceCooldown) return null;
+      this.lastByHand[impact.hand] = now;
+      this.lastBySurface.set(impact.boxId, now);
+      const t = clamp((impact.speed || 0) / c.maxImpactSpeed, 0, 1);
+      return { clip: ov.clip, rate: ov.rate || 1, volume: ov.minVolume + (1 - ov.minVolume) * t };
+    }
+    if (impact.speed < c.minImpactSpeed) return null; // tiny touches stay silent
     if (now - this.lastByHand[impact.hand] < c.perHandCooldown) return null;
     const lastS = this.lastBySurface.get(impact.boxId);
     if (lastS !== undefined && now - lastS < c.perSurfaceCooldown) return null;

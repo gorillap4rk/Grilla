@@ -24,10 +24,42 @@ test('a noisy room is calibrated out: constant 0.03 background does not animate 
   assert.ok(o.floor > 0.02, `floor ${o.floor}`);
 });
 
-test('microphone off (null) forces the resting closed mouth', () => {
+test('microphone off (null) uses the distinct mic-off mouth (MouthClosed4), immediately', () => {
   const m = new MouthController();
+  assert.equal(m.update(DT, null).mouth, 'micoff', 'starts in the mic-off state');
   run(m, 1, 0.1);
-  assert.equal(m.update(DT, null).mouth, 'closed');
+  assert.notEqual(m.mouth, 'micoff');
+  const o = m.update(DT, null);
+  assert.equal(o.mouth, 'micoff');
+  assert.equal(o.shout, false);
+  assert.equal(o.eyesClosed, false);
+});
+
+test('mic enabled + silent returns to the normal MouthClosed, not the mic-off mouth', () => {
+  const m = new MouthController();
+  m.update(DT, null);
+  const o = m.update(DT, 0.002);
+  assert.equal(o.mouth, 'closed');
+  assert.equal(run(m, 2, 0.002).mouth, 'closed');
+});
+
+test('toggling the mic off and on: speech, shout, off, on, quiet', () => {
+  const m = new MouthController();
+  assert.ok(MIC.talkSequence.includes(run(m, 1, 0.1).mouth), 'speech uses the open variants');
+  assert.equal(run(m, 0.6, 0.5).mouth, 'shout');
+  assert.equal(m.update(DT, null).mouth, 'micoff', 'mic turned off mid-shout: back to MouthClosed4 at once');
+  assert.equal(m.update(DT, null).eyesClosed, false);
+  assert.equal(run(m, 1, 0.003).mouth, 'closed', 'mic back on and quiet');
+});
+
+test('denied / unavailable mic never produces a level, so the mic-off mouth is kept', async () => {
+  const mic = new MicMeter(fakeAudio(), { getUserMedia: async () => { const e = new Error('x'); e.name = 'NotAllowedError'; throw e; } });
+  await mic.enable();
+  const m = new MouthController();
+  assert.equal(m.update(DT, mic.readLevel()).mouth, 'micoff');
+  const unsupported = new MicMeter(fakeAudio(), undefined);
+  await unsupported.enable();
+  assert.equal(m.update(DT, unsupported.readLevel()).mouth, 'micoff');
 });
 
 test('normal speech uses the open-mouth variants in order of loudness, never the shout', () => {

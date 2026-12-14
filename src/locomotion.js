@@ -57,6 +57,21 @@ export class ArmLocomotion {
 
   // ---- placement and rotation ------------------------------------------------
 
+  /**
+   * Switch the active collision world (map change). Clears velocity, launch history and every
+   * hand's contact/collision history so nothing from the previous map carries over.
+   */
+  setWorld(world) {
+    this.world = world;
+    this.velocity = v3();
+    this.history.length = 0;
+    this.grounded = false;
+    for (const h of this.hands) {
+      h.prevLocal = null; h.touching = h.wasTouching = false;
+      h.material = null; h.boxId = null; h.tracked = false;
+    }
+  }
+
   /** Put the tracked head at `headWorld` facing `yaw`. */
   spawnAtHead(headWorld, yaw, headLocal) {
     this.yaw = yaw;

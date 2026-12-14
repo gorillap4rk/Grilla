@@ -1,4 +1,4 @@
-# GRILLA v0.4 (VR prototype)
+# GRILLA v0.5 (VR prototype)
 
 A Gorilla Tag-inspired, VR-only fan game prototype that runs in the browser with
 WebXR. Built with HTML, CSS, JavaScript, Three.js and Vite. No backend, no Unity.
@@ -21,7 +21,7 @@ WebXR needs a secure context: `localhost` counts, a LAN IP over plain HTTP does 
 1. Easiest: deploy to GitHub Pages (below) and open the HTTPS URL in Quest Browser.
 2. Or dev over USB: enable Developer Mode, connect the headset, run
    `adb reverse tcp:5173 tcp:5173`, then open `http://localhost:5173` in Quest Browser.
-3. Press **PLAY**, accept the VR prompt. Check: loading screen with `v0.4`, chime, dither reveal,
+3. Press **PLAY**, accept the VR prompt. Check: loading screen with `v0.5`, chime, dither reveal,
    then push off the floor/walls with your hands. Right thumbstick left/right = snap turn (45 deg).
 4. Walk your hands to the green TURNING SETTINGS panel in front of the spawn and touch a button.
 
@@ -83,7 +83,7 @@ friction, launch multiplier, speeds), `TURNING`, `MATERIALS`, `AUDIO`, `PANEL`, 
 ## Assets
 Copied from `GrillaAssetsSorted.zip` unchanged: `GrillaIcon.png`, the monkey rig layers
 (body, head, eyes, nostrils, mouths), `StartUpChime.ogg` and the five SFX in `Sfx/ogg/`.
-Not shipped: `Lobby.ogg`, `Tutorial.ogg` (never played), pickaxes.
+`Tutorial.ogg` (v0.5) is played only inside the tutorial map. Not shipped: `Lobby.ogg`, pickaxes.
 **Derived:** `metal_plate.png` is a 2048x2048 16-bit grayscale image; the game uses
 `metal_plate_512.png`, an 8-bit, contrast-normalised 512x512 copy (it looks like a tileable
 diamond plate) to keep Quest memory low. It is the floor texture.
@@ -295,3 +295,54 @@ and any Quest/PCVR run. The reflection pass itself (Reflector per-eye rendering,
 still never been executed by me. After pushing, the GitHub Action runs `npm test` and `vite build`; then in Quest Browser check the
 mirror. If it shows a reflection, the frame was the whole problem. If not, run `grilla.hatRoom.mirror.stats` in the console:
 `renders` should rise ~2/frame while you look at the mirror, `errors` should stay 0; send me those numbers.
+
+---
+
+# v0.5 (glass sounds, computer + name, tutorial, bigger map, Christmas)
+
+**Glass contact sounds.** The Hat Room mirror pane (collision id `mirrorPane`, a real hand-contact surface behind the reflection)
+and the hub observation window (`windowW`) always play only `crystalorglasshandtap.ogg`: gentle touches trigger it, hard hits never play
+HugeCrystalHit, one sound per fresh contact, two hands debounced. Implemented as `AUDIO.surfaceOverrides` (config.js) applied first in
+`ImpactGate.check`; generic glass mapping is unchanged and the mirror ON/OFF button still uses ButtonPress.ogg.
+
+**Computer + keyboard (main map, hub north wall).** The screen has an editable NAME section (default `gorill4`) and a locked ROOM CODE
+section ("MULTIPLAYER NOT AVAILABLE / COMING SOON", no networking). A big physical keyboard lies on the floor in front of it
+(A-Z, 0-9, `_`, SHIFT = one capital, BACKSPACE, CLEAR, ENTER/SAVE; no SPACE). Names are 1-16 letters/digits/underscore. Keys are
+interaction boxes only (never in the collision world), depress when pressed, play ButtonPress.ogg, and a hand must leave a key before
+pressing it again. Saved in `localStorage` key `grilla.player.v1` (falls back to `gorill4` if invalid). Above the head a camera-facing
+**nameplate sprite** (the only billboarded object) updates immediately on save.
+
+**Mic-off mouth.** `MouthClosed4.png` is shown whenever the mic is disabled/denied/unsupported/unavailable or you left VR; mic on and silent
+= `MouthClosed.png`; talking = Open1-4; shout = MouthOpenShout + closed eyes. Switches immediately when the mic is toggled. Preloaded.
+
+**Main map expansion.** From the hub's new east doorway: maintenance corridor -> storage room (shelves, barrels, mezzanine) -> north
+passage -> machinery chamber (9 m high: pillars, ledges, catwalk, double-wall chimney climb to a high platform) and a south passage -> pump
+room (tanks, catwalk). Everything solid is defined in `src/facilitylayout.js`, has a material id, and is covered by tests (doors clear,
+a body sphere can walk every route, no trapping). Hat Room, mirror, window and computer are unchanged in purpose.
+
+**Tutorial (first time only).** Pink original course: low ledge -> double-wall climb -> stairs -> top platform with an exit hole. Falling into the
+hole (a dedicated latching volume) stops input and the music, shows a black loading screen with real progress (no startup chime), builds
+and switches to the main map (velocity/contacts reset, spawn at the main spawn, hat/hue/turn/name kept), reveals through the dither, and only then
+sets `tutorialCompleted` in `grilla.progress.v1`. Quitting early leaves it false. There is no replay or reset in the game.
+
+**Audio timing.** `Tutorial.ogg` loops only in the tutorial, starting after the reveal, and stops on exit/VR end. The startup-chime
+dissolve waits for BOTH the scene being ready and the chime's real `onended` (with a safety net so a missing chime cannot hang).
+
+**Christmas.** Every map: string lights, wreaths, garlands, a decorated tree, gifts, signs; light snow outside the hub window. Procedural
+geometry only, merged by colour, no collision, no music; keep-clear volumes are unit tested.
+
+**New files:** `batch.js, mapvisuals.js, facilitylayout.js, tutoriallayout.js, tutorialmap.js, mapmanager.js, progression.js, revealgate.js,
+playeridentity.js, keyboardlogic.js, terminal.js, nameplate.js, decorplan.js, christmas.js`, tests `maps/terminal/release`.
+Heavily changed: `environment.js, hatroom.js, main.js, character.js, audio.js, impactgate.js, locomotion.js, face.js, config.js`.
+
+**Verified here:** `node --test` (138 pure-logic tests) pass; syntax checks of every module pass.
+**NOT verified:** `npm run build` / `npm run preview` (no network in the authoring sandbox, so Vite and Three.js could not be installed), any
+browser render, and any Quest/PCVR run. The first real build will be the GitHub Action. The map manager, the transition, the
+merged geometry, nameplate sprite, floor keyboard, snow, and the per-eye mirror have never been executed in a renderer.
+
+**Quest checklist:** (1) fresh storage: tutorial first, pink, music plays after the reveal; (2) ledge, double-wall climb, stairs; (3) drop in the
+hole: black loading, no chime, main hub, music gone; (4) reload: goes straight to the hub with the chime, and the dissolve starts after the chime ends;
+(5) type a name on the floor keyboard, ENTER/SAVE, nameplate changes; (6) mouth: mic off = MouthClosed4, on = MouthClosed; (7) mirror and window taps
+play the glass tap only; (8) walk through corridor, storage, machinery and pump rooms; (9) decorations don't block anything; check frame rate
+(if low, reduce lights in `environment.js`); (10) `grilla.hatRoom.mirror.stats` renders ~2/frame.
+Known risk: walking hands over the floor keyboard can press keys by accident.

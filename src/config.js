@@ -1,6 +1,6 @@
-// All tunable values for Grilla v0.4. Units: metres, seconds, radians unless noted.
+// All tunable values for Grilla v0.5. Units: metres, seconds, radians unless noted.
 
-export const VERSION = 'v0.4';
+export const VERSION = 'v0.5';
 
 export const SETTINGS_STORAGE_KEY = 'grilla.settings.v1';
 
@@ -93,9 +93,24 @@ export const HUB = Object.freeze({
   wallThickness: 0.5,
 });
 
+const GLASS_TAP = 'AudioClips/Sfx/ogg/crystalorglasshandtap.ogg';
+
 export const AUDIO = Object.freeze({
   masterVolume: 0.9,
   startupChime: 'AudioClips/Music/StartUpChime.ogg',
+  // Tutorial background music: played only inside the tutorial map, looped, then stopped.
+  tutorialMusic: 'AudioClips/Music/Tutorial.ogg',
+  musicVolume: 0.3,
+  musicFadeSeconds: 0.6,
+  // Per-SURFACE sound overrides, keyed by collision box id. These surfaces ALWAYS play exactly this
+  // clip: even a very gentle touch counts (no minimum speed), a hard hit never switches to a heavy
+  // clip, and the generic material mapping below is not consulted. Only these two surfaces use it.
+  surfaceOverrides: {
+    windowW: { clip: GLASS_TAP, rate: 1.0, minVolume: 0.35 }, // main-room observation window pane
+    mirrorPane: { clip: GLASS_TAP, rate: 1.0, minVolume: 0.35 }, // Hat Room mirror pane
+  },
+  overrideSurfaceCooldown: 0.3, // seconds: two hands on one pane at once make one sound, not a burst
+  overrideHandCooldown: 0.12,
   buttonPress: 'AudioClips/Sfx/ogg/ButtonPress.ogg',
   // material -> clip. Filenames are only clues (the clips have not been auditioned
   // by the author of this code), so the mapping lives here and is easy to change.
@@ -147,6 +162,7 @@ export const CHARACTER = Object.freeze({
   // Distance from the tracked head (the eyes) down to the neck pivot. The eyes in the head
   // art are ~0.2 m above the neck pivot, so this keeps the drawn eyes at the player's eye level.
   neckBelowHead: 0.2,
+  nameplateHeight: 0.62, // metres above the tracked head (clear of eyes and every hat)
   // If the arms look swapped when viewed from the front, flip this.
   swapSides: false,
 
@@ -216,6 +232,10 @@ export const MIRROR = Object.freeze({
 });
 
 export const AVATAR_STORAGE_KEY = 'grilla.avatar.v1';
+export const PLAYER_STORAGE_KEY = 'grilla.player.v1'; // saved player name
+export const PROGRESS_STORAGE_KEY = 'grilla.progress.v1'; // { tutorialCompleted: boolean }
+export const DEFAULT_PLAYER_NAME = 'gorill4';
+export const NAME_MAX_LENGTH = 16;
 
 export const HAT_ROOM = Object.freeze({
   width: 8, // x

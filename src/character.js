@@ -18,6 +18,8 @@ import { visibleBottomPx } from './assets.js';
 import { patchHue, hueUniform } from './hue.js';
 import { REST_HEAD_HEIGHT } from './config.js';
 import { HATS, hatById } from './hats.js';
+import { Nameplate } from './nameplate.js';
+import { DEFAULT_PLAYER_NAME } from './config.js';
 
 const RIG = 'Texture2D/MonkeyRig/';
 export const CHARACTER_TEXTURES = {
@@ -31,6 +33,7 @@ export const CHARACTER_TEXTURES = {
   pupilR: `${RIG}Head/Eyes/PupilRight.png`,
   nostrils: `${RIG}Head/Nostrils/Nostrils.png`,
   mouthClosed: `${RIG}Head/Mouth/MouthClosed.png`,
+  mouthMicOff: `${RIG}Head/Mouth/MouthClosed4.png`, // shown whenever the microphone is not active
   mouthOpen1: `${RIG}Head/Mouth/MouthOpen1.png`,
   mouthOpen2: `${RIG}Head/Mouth/MouthOpen2.png`,
   mouthOpen3: `${RIG}Head/Mouth/MouthOpen3.png`,
@@ -45,6 +48,7 @@ export const CHARACTER_TEXTURES = {
 };
 // Mouth meshes by controller key (face.js uses 'closed' | 'open1'..'open4' | 'shout').
 const MOUTH_TEXTURES = {
+  micoff: CHARACTER_TEXTURES.mouthMicOff,
   closed: CHARACTER_TEXTURES.mouthClosed,
   open1: CHARACTER_TEXTURES.mouthOpen1,
   open2: CHARACTER_TEXTURES.mouthOpen2,
@@ -74,6 +78,9 @@ export class MonkeyCharacter {
     this.headRig = new THREE.Group();
     this.torsoRig = new THREE.Group();
     this.group.add(this.headRig, this.torsoRig);
+    // The ONLY camera-facing part: a sprite nameplate above the head.
+    this.nameplate = new Nameplate(DEFAULT_PLAYER_NAME);
+    this.group.add(this.nameplate.sprite);
     this.headFront = new THREE.Group(); // faces -Z (the direction the player looks)
     this.headFront.rotation.y = Math.PI;
     this.headBack = new THREE.Group(); // faces +Z
@@ -102,7 +109,7 @@ export class MonkeyCharacter {
     this.arms = [this._buildArm('left'), this._buildArm('right')];
 
     this.torsoYaw = null;
-    this.face = { mouth: 'closed', eyesClosed: false };
+    this.face = { mouth: 'micoff', eyesClosed: false };
     this.gaze = { left: { x: 0, y: 0 }, right: { x: 0, y: 0 } };
     this.blinkTimer = 2 + Math.random() * 3;
     this.blinkLeft = 0;
@@ -172,7 +179,7 @@ export class MonkeyCharacter {
 
     for (const [key, path] of Object.entries(MOUTH_TEXTURES)) {
       const m = this._plane(path, P.neck, z);
-      m.visible = key === 'closed';
+      m.visible = key === 'micoff';
       this.mouthMeshes[key] = m;
       this.headFront.add(m);
     }
@@ -220,6 +227,7 @@ export class MonkeyCharacter {
    * @param {{handQuats?:(object|null)[], rigYaw?:number, headPitch?:number, face?:object}} [extra]
    */
   update(headWorld, bodyYaw, handWorld, dt, extra = {}) {
+    this._headWorld = headWorld;
     // Torso yaw trails the head yaw smoothly.
     if (this.torsoYaw === null) this.torsoYaw = bodyYaw;
     const k = 1 - Math.exp(-dt * CHARACTER.torsoYawFollow);
@@ -321,9 +329,12 @@ export class MonkeyCharacter {
       const m = this.pupils[side];
       m.position.set(m.userData.base.x + this.gaze[side].x * S, m.userData.base.y - this.gaze[side].y * S, m.userData.base.z);
     }
-    const key = this.mouthMeshes[this.face.mouth] ? this.face.mouth : 'closed';
+    this.nameplate.follow(this._headWorld || this.headRig.position);
+    const key = this.mouthMeshes[this.face.mouth] ? this.face.mouth : 'micoff';
     for (const k of Object.keys(this.mouthMeshes)) this.mouthMeshes[k].visible = k === key;
   }
+
+  setName(name) { this.nameplate.setName(name); }
 
   /** Equip one hat by id, or null for none. Paired hats use Front/Back; single images are mirrored behind. */
   setHat(id) {
